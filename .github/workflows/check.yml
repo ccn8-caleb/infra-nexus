@@ -1,0 +1,40 @@
+# Checks the Terraform on every push and pull request: terraform fmt, that
+# the module READMEs' generated reference is current, validate and each
+# directory's tests (mock providers, no cloud access).
+# Nothing here deploys or releases: callers pin a commit of this repository,
+# and deploying is build-helpers' job.
+# Branches: feature branches → development → master, checked the same way.
+name: Check
+
+on:
+  push:
+    branches: ["master", "development"]
+  pull_request:
+    branches: ["master", "development"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      # bh's Terraform helpers run the checks.
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@v0.1.10
+      # Generates each module's README reference; make check fails if one is stale.
+      - name: Install terraform-docs
+        run: go install github.com/terraform-docs/terraform-docs@v0.25.1
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Check
+        run: make check
