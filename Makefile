@@ -8,7 +8,6 @@
 BH ?= bh
 TERRAFORM_DOCS ?= terraform-docs
 KUBECTL ?= kubectl
-KUBECONFORM ?= kubeconform
 KIND ?= kind
 CHECKED := modules environments
 # Every module directory: each has a README its reference is generated into.
@@ -52,15 +51,14 @@ APPS := $(sort $(patsubst %/,%,$(dir $(wildcard kubernetes/apps/*/kustomization.
 # The Kubernetes version the manifests are validated against: the kind node
 # image's (kubernetes/kind/cluster.yaml).
 K8S_VERSION := 1.35.8
-KUBECONFORM_FLAGS := -strict -summary -kubernetes-version $(K8S_VERSION)
 
 # No cluster needed: every image pinned by digest, and every app's rendered
-# manifests and every test valid against the Kubernetes API schemas.
+# manifests and every test valid against the Kubernetes API schemas
+# (bh k8s validate renders each Kustomize directory and runs kubeconform
+# -strict on it).
 k8s-check:
 	$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/tests
-	@set -e; for a in $(APPS); do echo "== $$a"; \
-	  $(KUBECTL) kustomize $$a | $(KUBECONFORM) $(KUBECONFORM_FLAGS) -; done
-	$(KUBECONFORM) $(KUBECONFORM_FLAGS) kubernetes/tests
+	$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/tests
 
 # The kind targets use a kubeconfig of their own, so they never change
 # ~/.kube/config or its current context.
