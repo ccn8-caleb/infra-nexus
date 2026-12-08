@@ -19,7 +19,11 @@ say so before starting.
 
 - `make check`: `terraform fmt`, `init -backend=false` + validate, and every `tests/` folder's
   `terraform test` (mock providers, no cloud access), across `modules/` and `environments/`. Needs
-  terraform and `bh` on `PATH`. CI runs it.
+  terraform, `bh` and terraform-docs on `PATH`. CI runs it. It also fails when a module README's
+  generated reference is stale.
+- `make docs`: rewrites each module README's reference between the `BEGIN_TF_DOCS` and
+  `END_TF_DOCS` markers from its variables and outputs (settings: `.terraform-docs.yml`). Run it
+  after changing a variable, output, resource or provider requirement, and commit the result.
 
 ## What goes here
 
@@ -32,8 +36,9 @@ say so before starting.
 
 - Each module has `versions.tf` (Terraform >= 1.9, minimum provider versions only), `main.tf`,
   `variables.tf`, `outputs.tf`, a `README.md` with an example, and `tests/*.tftest.hcl`.
-- Every variable and output has a description: they're the module's reference, so READMEs link to
-  them instead of repeating them.
+- Every variable and output has a description: `make docs` turns them into the README's
+  reference, so don't repeat inputs or outputs by hand. Put placeholders like `<name>` in
+  backticks, or GitHub hides them as HTML.
 - Validate inputs that would otherwise fail late in the cloud (`validation` blocks), and test the
   rejections with `expect_failures`.
 - Tags come from the caller's provider `default_tags` (`env`, `owner`, `managed-by` for

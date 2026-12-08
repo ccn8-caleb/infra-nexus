@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name of the cluster, and the prefix of the execution role, security group and log group (/<name>/ecs)."
+  description = "Name of the cluster, and the prefix of the execution role, security group and log group (`/<name>/ecs`)."
   type        = string
 }
 

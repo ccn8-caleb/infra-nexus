@@ -1,13 +1,29 @@
 # Checks for modules/ and environments/. CI runs `make check`.
-# Needs terraform and bh (go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest).
+# Needs terraform, bh (go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest)
+# and terraform-docs (go install github.com/terraform-docs/terraform-docs@v0.25.1).
 
 BH ?= bh
 TERRAFORM ?= terraform
+TERRAFORM_DOCS ?= terraform-docs
 CHECKED := modules environments
+# Every module directory: each has a README its reference is generated into.
+MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
-.PHONY: check fmt validate test
+.PHONY: check fmt validate test docs docs-check
 
-check: fmt validate test
+check: fmt docs-check validate test
+
+# Writes each module's reference (requirements, resources, inputs, outputs) into
+# its README, between the BEGIN_TF_DOCS and END_TF_DOCS markers.
+# Settings: .terraform-docs.yml.
+docs:
+	@set -e; for m in $(MODULES); do $(TERRAFORM_DOCS) -c $(CURDIR)/.terraform-docs.yml $$m; done
+
+# Fails when a README's generated reference doesn't match its module.
+docs-check:
+	@set -e; for m in $(MODULES); do \
+	  $(TERRAFORM_DOCS) -c $(CURDIR)/.terraform-docs.yml --output-check $$m \
+	  || { echo "$${m}README.md is out of date: run make docs"; exit 1; }; done
 
 fmt:
 	@set -e; for d in $(CHECKED); do $(BH) terraform fmt-check $$d; done

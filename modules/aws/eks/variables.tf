@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name of the cluster, and the prefix of its IAM roles (<name>-eks-cluster, <name>-eks-node) and node group (<name>-nodes)."
+  description = "Name of the cluster, and the prefix of its IAM roles (`<name>-eks-cluster`, `<name>-eks-node`) and node group (`<name>-nodes`)."
   type        = string
 }
 
