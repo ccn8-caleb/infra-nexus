@@ -8,7 +8,7 @@ this repository's Terraform ([`modules/aws/eks`](../modules/aws/eks/README.md), 
 | Path | What it is |
 | --- | --- |
 | [`apps/podinfo`](apps/podinfo/) | The reference workload: [podinfo](https://github.com/stefanprodan/podinfo), a small web service with health endpoints, as a Kustomize directory |
-| [`tests/`](tests/) | Smoke tests: Jobs that `make kind-test` runs after the rollouts, and that must complete |
+| [`tests/`](tests/) | Smoke tests: one Job per file, which `make kind-test` runs after the rollouts and which must complete |
 | [`kind/cluster.yaml`](kind/cluster.yaml) | The test cluster: one control plane, one worker, Kubernetes 1.35, node image pinned by digest |
 
 ## What the workload shows
@@ -34,7 +34,7 @@ this repository's Terraform ([`modules/aws/eks`](../modules/aws/eks/README.md), 
 | Command | Needs | Checks |
 | --- | --- | --- |
 | `make k8s-check` (part of `make check`) | kubectl, kubeconform, bh | Every image pinned by digest; every app's rendered manifests and every test valid against the Kubernetes 1.35 API schemas (`kubeconform -strict`) |
-| `make kind-test` | Docker, kind, kubectl, bh | Creates the kind cluster (or reuses it), applies every app, waits for its rollouts (`bh k8s rollout-wait`), and runs every smoke test |
+| `make kind-test` | Docker, kind, kubectl, bh | Creates the kind cluster (or reuses it), applies every app, waits for its rollouts (`bh k8s rollout-wait`), and runs every smoke test (`bh k8s job-run`: fails as soon as a Job fails, with the failed pods' exit codes and logs) |
 | `make kind-down` | Docker, kind | Deletes the cluster |
 
 The kind targets keep their kubeconfig in `.kind/kubeconfig` (ignored by git), so they never

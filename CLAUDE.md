@@ -28,9 +28,9 @@ say so before starting.
   `kubeconform -strict` on every app's `kubectl kustomize` output and on `kubernetes/tests`.
   Needs kubectl and kubeconform.
 - `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml`,
-  applies every app, waits with `bh k8s rollout-wait`, runs the smoke-test Jobs. `make kind-down`
-  deletes it. They use `.kind/kubeconfig` only, never `~/.kube/config`. Needs Docker and kind; CI
-  runs it.
+  applies every app, waits with `bh k8s rollout-wait`, runs the smoke-test Jobs with
+  `bh k8s job-run`. `make kind-down` deletes it. They use `.kind/kubeconfig` only, never
+  `~/.kube/config`. Needs Docker and kind; CI runs it.
 
 ## Kubernetes
 

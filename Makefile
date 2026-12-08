@@ -80,17 +80,15 @@ kind-up:
 	fi
 
 # Applies every app, waits for its rollouts, then runs every smoke test in
-# kubernetes/tests (Jobs that must complete; a rerun replaces the old Job).
-# Leaves the cluster up: make kind-down removes it.
+# kubernetes/tests: Jobs that must complete. bh k8s job-run replaces a
+# previous run, fails as soon as the Job fails, and prints the failed pods'
+# exit codes and logs. Leaves the cluster up: make kind-down removes it.
 kind-test: kind-up
 	@set -e; for a in $(APPS); do ns=$$(basename $$a); echo "== $$a"; \
 	  $(KUBECTL) apply -k $$a; \
 	  $(BH) k8s rollout-wait -n $$ns --timeout 3m $$($(KUBECTL) get deploy -n $$ns -o name); done
 	@set -e; for t in kubernetes/tests/*.yaml; do echo "== $$t"; \
-	  $(KUBECTL) delete --ignore-not-found --wait -f $$t; \
-	  $(KUBECTL) apply -f $$t; \
-	  $(KUBECTL) wait --for=condition=complete --timeout=150s -f $$t \
-	  || { $(KUBECTL) describe -f $$t; exit 1; }; done
+	  $(BH) k8s job-run --timeout 3m $$t; done
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)
