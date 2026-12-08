@@ -1,16 +1,16 @@
 # infra-nexus
 
 Reference infrastructure for the [concatn8](https://concatn8.com) projects: Terraform modules,
-complete cloud environments built from them, and (next) the Kubernetes layer that runs on
-those clusters. Everything is tested in CI, and the environments are applied against real AWS
-and Azure by [build-helpers](https://github.com/ccn8-caleb/build-helpers)' end-to-end tests.
+complete cloud environments built from them, and the Kubernetes layer that runs on those
+clusters. Everything is tested in CI, including on a throwaway kind cluster, and the environments
+are applied against real AWS and Azure by [build-helpers](https://github.com/ccn8-caleb/build-helpers)' end-to-end tests.
 
 [![Checks](https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml/badge.svg?branch=master)](https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml)
 
 | | |
 | --- | --- |
 | **Status** | Alpha: inputs and outputs may change. No versions or tags; pin a commit |
-| **Tests** | Plan-only tests with mock providers for every module and environment, in CI. Real-cloud runs in [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md) |
+| **Tests** | Plan-only tests with mock providers for every module and environment, and every Kubernetes app applied and smoke-tested on kind, in CI. Real-cloud runs in [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md) |
 | **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=<commit>"` |
 | **Requires** | Terraform 1.9 or later; AWS provider 6.0 or later |
 
@@ -26,7 +26,7 @@ and Azure by [build-helpers](https://github.com/ccn8-caleb/build-helpers)' end-t
 infra-nexus (this repository)                 build-helpers (bh)
   modules/        reusable Terraform    ──►     bh release push | deploy | cleanup
   environments/   applied root configs  ──►     e2e tests: apply, release, destroy
-  kubernetes/     cluster layer (next)
+  kubernetes/     workloads, checked on kind
 ```
 
 This repository holds the infrastructure and nothing that deploys or releases it. The
@@ -74,10 +74,17 @@ Complete root configurations built from the modules, applied as they are.
 
 ## Kubernetes
 
-Planned, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-a local kind cluster applied in CI, Kustomize bases with overlays for kind, EKS and AKS, core
-add-ons (ingress, cert-manager, external-secrets on workload identity), GitOps, and admission
-policy.
+Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
+cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service.
+Details: [kubernetes/README.md](kubernetes/README.md).
+
+| App | What it shows |
+| --- | --- |
+| [`apps/podinfo`](kubernetes/apps/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts |
+
+Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
+Kustomize overlays for kind, EKS and AKS, core add-ons (ingress, cert-manager, external-secrets
+on workload identity), GitOps, and admission policy.
 
 ---
 
@@ -86,15 +93,23 @@ policy.
 ```sh
 go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest
 go install github.com/terraform-docs/terraform-docs@v0.25.1
+go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
 make check
+
+go install sigs.k8s.io/kind@v0.33.0   # and Docker, for the cluster tests
+make kind-test                         # create the cluster, apply, smoke-test
+make kind-down
 ```
 
 `make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
-`modules/` and `environments/`, and every `tests/` folder's `terraform test`. It also fails when a
-module README's generated reference (requirements, resources, inputs, outputs) no longer matches
+`modules/` and `environments/`, and every directory's `terraform test` (`bh tf test-all`). It also
+fails when a module README's generated reference (requirements, resources, inputs, outputs) no longer matches
 the module: `make docs` rewrites it from `variables.tf` and `outputs.tf`. The tests are
-plan-only with mock providers, so they need no cloud account. CI runs the same on every push and
-pull request.
+plan-only with mock providers, so they need no cloud account. For `kubernetes/`, it checks that
+every image is pinned by digest and validates the manifests against the Kubernetes API schemas
+(needs kubectl). `make kind-test` applies them to a real cluster: see
+[kubernetes/README.md](kubernetes/README.md#checks). CI runs both on every push and pull
+request.
 
 **Adding a module:** `modules/<cloud>/<module>/` with `versions.tf`, `main.tf`, `variables.tf`,
 `outputs.tf`, a `README.md` with an example and the `BEGIN_TF_DOCS`/`END_TF_DOCS` markers `make docs`
