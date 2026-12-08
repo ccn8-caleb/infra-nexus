@@ -33,7 +33,7 @@ this repository's Terraform ([`modules/aws/eks`](../modules/aws/eks/README.md), 
 
 | Command | Needs | Checks |
 | --- | --- | --- |
-| `make k8s-check` (part of `make check`) | kubectl, kubeconform, bh | Every image pinned by digest; every app's rendered manifests and every test valid against the Kubernetes 1.35 API schemas (`kubeconform -strict`) |
+| `make k8s-check` (part of `make check`) | kubectl, kubeconform, bh | Every image pinned by digest; every app's rendered manifests and every test valid against the Kubernetes 1.35 API schemas (`bh k8s validate`: `kubeconform -strict`) |
 | `make kind-test` | Docker, kind, kubectl, bh | Creates the kind cluster (or reuses it), applies every app, waits for its rollouts (`bh k8s rollout-wait`), and runs every smoke test (`bh k8s job-run`: fails as soon as a Job fails, with the failed pods' exit codes and logs) |
 | `make kind-down` | Docker, kind | Deletes the cluster |
 

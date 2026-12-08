@@ -25,8 +25,8 @@ say so before starting.
   `END_TF_DOCS` markers from its variables and outputs (settings: `.terraform-docs.yml`). Run it
   after changing a variable, output, resource or provider requirement, and commit the result.
 - `make check` also runs `k8s-check`: images pinned by digest (`bh k8s image-lint`) and
-  `kubeconform -strict` on every app's `kubectl kustomize` output and on `kubernetes/tests`.
-  Needs kubectl and kubeconform.
+  `bh k8s validate` (`kubeconform -strict` on every app's `kubectl kustomize` output and on
+  `kubernetes/tests`). Needs kubectl and kubeconform.
 - `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml`,
   applies every app, waits with `bh k8s rollout-wait`, runs the smoke-test Jobs with
   `bh k8s job-run`. `make kind-down` deletes it. They use `.kind/kubeconfig` only, never
