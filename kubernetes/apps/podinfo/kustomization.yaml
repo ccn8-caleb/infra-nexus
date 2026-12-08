@@ -1,0 +1,15 @@
+# podinfo (github.com/stefanprodan/podinfo), a small web service with health
+# endpoints, as the reference workload. Apply with kubectl apply -k.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: podinfo
+labels:
+  - pairs:
+      app.kubernetes.io/name: podinfo
+      app.kubernetes.io/part-of: infra-nexus
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml

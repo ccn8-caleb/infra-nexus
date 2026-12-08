@@ -1,0 +1,39 @@
+# Smoke test for kubernetes/apps/podinfo, run by make kind-test after the
+# rollout: reaches the app through its Service (cluster DNS and kube-proxy,
+# not only the pods), under the namespace's restricted Pod Security level.
+# Not part of the app: it's never applied outside the test cluster.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: podinfo-smoke
+  namespace: podinfo
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          # Same image as the app: it ships podcli.
+          image: ghcr.io/stefanprodan/podinfo:6.17.0@sha256:fa2f27c1a8561097e5144bfc0853eba6054d743b68b03de4cad4675616ddefb0
+          command: ["podcli", "check", "http", "http://podinfo.podinfo.svc.cluster.local:9898/readyz"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

@@ -2,7 +2,7 @@
 
 The concatn8 projects' public reference infrastructure: reusable Terraform modules under
 `modules/<cloud>/<module>/`, complete environments built from them under `environments/`, and
-(being added) reference Kubernetes material. It holds no deployment or release mechanisms: those
+reference Kubernetes configuration under `kubernetes/`. It holds no deployment or release mechanisms: those
 belong to build-helpers, which pins a commit of this repository and runs the environments. Why:
 decisions [001](docs/decisions/001-nexus-holds-the-reference-terraform.md) and
 [002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md).
@@ -24,6 +24,23 @@ say so before starting.
 - `make docs`: rewrites each module README's reference between the `BEGIN_TF_DOCS` and
   `END_TF_DOCS` markers from its variables and outputs (settings: `.terraform-docs.yml`). Run it
   after changing a variable, output, resource or provider requirement, and commit the result.
+- `make check` also runs `k8s-check`: images pinned by digest (`bh k8s image-lint`) and
+  `kubeconform -strict` on every app's `kubectl kustomize` output and on `kubernetes/tests`.
+  Needs kubectl and kubeconform.
+- `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml`,
+  applies every app, waits with `bh k8s rollout-wait`, runs the smoke-test Jobs. `make kind-down`
+  deletes it. They use `.kind/kubeconfig` only, never `~/.kube/config`. Needs Docker and kind; CI
+  runs it.
+
+## Kubernetes
+
+- Apps are Kustomize directories, `kubernetes/apps/<name>/`, with namespace `<name>`: the
+  Makefile relies on that. Each gets a smoke-test Job in `kubernetes/tests/` that reaches it
+  through its Service.
+- Images pinned by digest (`tag@sha256:...`); the namespace enforces a Pod Security level
+  (restricted unless there's a stated reason). Numeric `runAsUser` when the image's user is a
+  name.
+- `K8S_VERSION` in the Makefile, the kind node image and `KUBECTL_VERSION` in CI move together.
 
 ## What goes here
 
