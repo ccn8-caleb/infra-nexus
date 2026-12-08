@@ -6,6 +6,10 @@ Decided (2026-12-04) in terraform-nexus. Still in force, with "nexus" now meanin
 infra-nexus: [decision 002](002-infra-nexus-is-the-public-reference-infrastructure.md) moved the
 reference Terraform here and widened the repository to Kubernetes. Kept as written otherwise.
 
+Its rule that nexus has no versions, changelog or tags is superseded for `modules/` by
+[decision 003](003-modules-are-versioned-one-by-one-and-coverage-is-measured.md): each module is
+versioned and tagged on its own, with the mechanism still in build-helpers.
+
 ## Context
 
 build-helpers kept Terraform templates in `testenv/`: the environments its end-to-end tests run
