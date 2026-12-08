@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  BH_VERSION: v0.1.10
+  BH_VERSION: v0.1.11
   # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
   KUBECTL_VERSION: v1.35.8
 
@@ -65,7 +65,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: stable
-      # bh k8s rollout-wait waits for the rollouts and shows why one is stuck.
+      # bh k8s rollout-wait waits for the rollouts; bh k8s job-run runs the smoke
+      # tests and shows why one failed.
       - name: Install bh
         run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
       - name: Install kind
