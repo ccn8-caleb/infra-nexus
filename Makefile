@@ -6,7 +6,6 @@
 # make kind-test also needs Docker and kind (go install sigs.k8s.io/kind@v0.33.0).
 
 BH ?= bh
-TERRAFORM ?= terraform
 TERRAFORM_DOCS ?= terraform-docs
 KUBECTL ?= kubectl
 KUBECONFORM ?= kubeconform
@@ -39,11 +38,11 @@ validate:
 	@set -e; for d in $(CHECKED); do $(BH) terraform validate-all $$d; done
 
 # Every directory's own tests (tests/*.tftest.hcl): plan-only with mock
-# providers, so no cloud access is needed. Runs after validate, which
-# initialises each directory.
-test: validate
-	@set -e; for t in $$(find $(CHECKED) -path '*/.terraform' -prune -o -type d -name tests -print | sort); do \
-	  d=$$(dirname $$t); echo "== $$d"; $(TERRAFORM) -chdir=$$d test -no-color; done
+# providers, so no cloud access is needed. bh tf test-all runs init and
+# terraform test in each, reports every failing directory, and fails if it
+# finds no tests.
+test:
+	@set -e; for d in $(CHECKED); do $(BH) terraform test-all $$d; done
 
 # ---- Kubernetes -------------------------------------------------------------
 
