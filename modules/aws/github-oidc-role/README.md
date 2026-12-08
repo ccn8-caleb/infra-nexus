@@ -39,4 +39,48 @@ steps:
 `extra_trusted_arns` lets other AWS principals assume the role too, such as the IAM user of an
 OpenBao or Vault AWS secrets engine that hands out short-lived credentials for it.
 
-Outputs: `role_arn`, `role_name`, `oidc_provider_arn`. Inputs: [`variables.tf`](variables.tf).
+## Reference
+
+Generated from the module's variables and outputs by `make docs`.
+
+<!-- BEGIN_TF_DOCS -->
+### Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.9 |
+| aws | >= 6.0 |
+
+### Providers
+
+| Name | Version |
+| ---- | ------- |
+| aws | >= 6.0 |
+
+### Resources
+
+| Name | Type |
+| ---- | ---- |
+| [aws_iam_openid_connect_provider.github](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_openid_connect_provider) | resource |
+| [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy_attachment.managed](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+
+### Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| role\_name | Name of the IAM role. | `string` | n/a | yes |
+| subjects | GitHub OIDC token subjects allowed to assume the role, such as repo:OWNER/REPO:environment:NAME or repo:OWNER/REPO:ref:refs/heads/master. Matched exactly. | `list(string)` | n/a | yes |
+| create\_oidc\_provider | Create the account's GitHub OIDC provider. Set false when the account already has one for token.actions.githubusercontent.com. | `bool` | `true` | no |
+| extra\_trusted\_arns | Other AWS principals (users or roles) that may assume the role with sts:AssumeRole. | `list(string)` | `[]` | no |
+| managed\_policy\_arns | Managed policies to attach to the role. Attach inline policies to the role\_name output instead. | `list(string)` | `[]` | no |
+| max\_session\_duration | Longest session, in seconds (3600 to 43200). | `number` | `3600` | no |
+
+### Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| oidc\_provider\_arn | The GitHub OIDC provider's ARN, created or found. |
+| role\_arn | The role's ARN, for aws-actions/configure-aws-credentials' role-to-assume. |
+| role\_name | The role's name, to attach inline policies to. |
+<!-- END_TF_DOCS -->

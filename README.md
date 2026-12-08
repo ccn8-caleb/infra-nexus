@@ -85,16 +85,20 @@ policy.
 
 ```sh
 go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest
+go install github.com/terraform-docs/terraform-docs@v0.25.1
 make check
 ```
 
 `make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
-`modules/` and `environments/`, and every `tests/` folder's `terraform test`. The tests are
+`modules/` and `environments/`, and every `tests/` folder's `terraform test`. It also fails when a
+module README's generated reference (requirements, resources, inputs, outputs) no longer matches
+the module: `make docs` rewrites it from `variables.tf` and `outputs.tf`. The tests are
 plan-only with mock providers, so they need no cloud account. CI runs the same on every push and
 pull request.
 
 **Adding a module:** `modules/<cloud>/<module>/` with `versions.tf`, `main.tf`, `variables.tf`,
-`outputs.tf`, a `README.md` with an example, and `tests/*.tftest.hcl`. Every variable and output
+`outputs.tf`, a `README.md` with an example and the `BEGIN_TF_DOCS`/`END_TF_DOCS` markers `make docs`
+fills, and `tests/*.tftest.hcl`. Every variable and output
 has a description, input checks that would otherwise fail late in the cloud are `validation`
 blocks, and the tests cover their rejections. Renaming a resource needs a `moved` block, or
 callers' next apply replaces it.
