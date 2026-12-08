@@ -57,8 +57,8 @@ K8S_VERSION := 1.35.8
 # (bh k8s validate renders each Kustomize directory and runs kubeconform
 # -strict on it).
 k8s-check:
-	$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/tests
-	$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/tests
+	@$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/tests
+	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/tests
 
 # The kind targets use a kubeconfig of their own, so they never change
 # ~/.kube/config or its current context.
