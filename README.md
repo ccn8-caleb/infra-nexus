@@ -102,8 +102,8 @@ make kind-down
 ```
 
 `make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
-`modules/` and `environments/`, and every `tests/` folder's `terraform test`. It also fails when a
-module README's generated reference (requirements, resources, inputs, outputs) no longer matches
+`modules/` and `environments/`, and every directory's `terraform test` (`bh tf test-all`). It also
+fails when a module README's generated reference (requirements, resources, inputs, outputs) no longer matches
 the module: `make docs` rewrites it from `variables.tf` and `outputs.tf`. The tests are
 plan-only with mock providers, so they need no cloud account. For `kubernetes/`, it checks that
 every image is pinned by digest and validates the manifests against the Kubernetes API schemas
