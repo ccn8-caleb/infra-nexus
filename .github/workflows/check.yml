@@ -1,6 +1,9 @@
-# Checks the Terraform on every push and pull request: terraform fmt, that
-# the module READMEs' generated reference is current, validate and each
-# directory's tests (mock providers, no cloud access).
+# Checks on every push and pull request, with no cloud access:
+# - check: the Terraform (fmt, the module READMEs' generated reference,
+#   validate, each directory's tests with mock providers) and the Kubernetes
+#   manifests (images pinned by digest, schema validation).
+# - kind: a throwaway kind cluster on the runner, where every app is applied,
+#   rolled out and smoke-tested.
 # Nothing here deploys or releases: callers pin a commit of this repository,
 # and deploying is build-helpers' job.
 # Branches: feature branches → development → master, checked the same way.
@@ -16,6 +19,11 @@ on:
 permissions:
   contents: read
 
+env:
+  BH_VERSION: v0.1.10
+  # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
+  KUBECTL_VERSION: v1.35.8
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -26,15 +34,52 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: stable
-      # bh's Terraform helpers run the checks.
+      # bh's Terraform and Kubernetes helpers run the checks.
       - name: Install bh
-        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@v0.1.10
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
       # Generates each module's README reference; make check fails if one is stale.
       - name: Install terraform-docs
         run: go install github.com/terraform-docs/terraform-docs@v0.25.1
+      - name: Install kubeconform
+        run: go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+      - name: Install kubectl
+        run: &install-kubectl |
+          curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          curl -fsSLo kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256"
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+          rm kubectl kubectl.sha256
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
       - name: Check
         run: make check
+
+  kind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      # bh k8s rollout-wait waits for the rollouts and shows why one is stuck.
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Install kind
+        run: go install sigs.k8s.io/kind@v0.33.0
+      - name: Install kubectl
+        run: *install-kubectl
+      - name: Apply and smoke-test on kind
+        run: make kind-test
+      - name: Show the cluster on failure
+        if: failure()
+        run: |
+          export KUBECONFIG="$PWD/.kind/kubeconfig"
+          kubectl get nodes,pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true
+      - name: Delete the cluster
+        if: always()
+        run: make kind-down
