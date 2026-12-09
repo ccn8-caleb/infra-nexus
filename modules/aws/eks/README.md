@@ -6,7 +6,7 @@ its admin, and `admin_principal_arns` adds more. Nodes can pull from ECR.
 
 ```hcl
 module "eks" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/eks?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/eks?ref=v0.1.0"
 
   name       = "demo"
   subnet_ids = module.network.subnet_ids # at least two zones

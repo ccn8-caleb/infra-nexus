@@ -1,26 +1,48 @@
-# infra-nexus
+<h1 align="center">infra-nexus</h1>
 
-Reference infrastructure for the [concatn8](https://concatn8.com) projects: Terraform modules,
-complete cloud environments built from them, and the Kubernetes layer that runs on those
-clusters. Everything is tested in CI, including on a throwaway kind cluster, and the environments
-are applied against real AWS and Azure by [build-helpers](https://github.com/ccn8-caleb/build-helpers)' end-to-end tests.
+<p align="center">
+  Reference infrastructure for the <a href="https://concatn8.com">concatn8</a> projects: Terraform modules,<br>
+  complete AWS and Azure environments built from them, and the Kubernetes layer that runs on those clusters.
+</p>
 
-[![Checks](https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml/badge.svg?branch=master)](https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml)
+<p align="center">
+  <a href="https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml"><img alt="Checks" src="https://github.com/ccn8-caleb/infra-nexus/actions/workflows/check.yml/badge.svg?branch=master"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-64748b"></a>
+</p>
+
+<p align="center">
+  <b><a href="#modules">Browse the modules</a></b> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/ccn8-caleb/infra-nexus/issues">Report a problem</a>
+</p>
+
+## At a glance
 
 | | |
 | --- | --- |
-| **Status** | Alpha: inputs and outputs may change. No versions or tags; pin a commit |
-| **Tests** | Plan-only tests with mock providers for every module and environment, and every Kubernetes app applied and smoke-tested on kind, in CI. Real-cloud runs in [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md) |
-| **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=<commit>"` |
-| **Requires** | Terraform 1.9 or later; AWS provider 6.0 or later |
+| **Version** | 0.1.0, alpha: inputs and outputs may still change in any release. Pin a tag, and read the [changelog](CHANGELOG.md) between your pin and the new one before moving it |
+| **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI fails when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
+| **Real clouds** | The environments are applied to real AWS and Azure by [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run by hand because they're billed |
+| **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=v0.1.0"` |
+| **Requires** | Terraform 1.9 or later and the AWS provider 6.0 or later for the modules; Kubernetes 1.35 for the manifests |
 
-**Contents:** [How it fits together](#how-it-fits-together) · [Modules](#modules) ·
-[Environments](#environments) · [Kubernetes](#kubernetes) · [Developing](#developing) ·
-[Decisions](#decisions) · [Licence](#licence)
+## Contents
+
+- [Using infra-nexus](#using-infra-nexus)
+  - [Getting started](#getting-started) · [Modules](#modules) · [Environments](#environments) · [Kubernetes](#kubernetes)
+- [Developing](#developing)
+  - [Running it locally](#running-it-locally) · [Tests and coverage](#tests-and-coverage) · [Layout](#layout) · [Adding a module](#adding-a-module) · [Decisions](#decisions) · [Versions and releases](#versions-and-releases)
+- [Credits and licence](#credits-and-licence)
 
 ---
 
-## How it fits together
+## Using infra-nexus
+
+infra-nexus is the infrastructure the concatn8 projects run on, kept as a reference: reusable
+Terraform modules, the environments built from them, and Kubernetes configuration for the
+clusters they create. It holds no deploy or release scripts: those live in
+[build-helpers](https://github.com/ccn8-caleb/build-helpers), whose `bh` releases this repository
+and which runs its environments ([decision 001](docs/decisions/001-nexus-holds-the-reference-terraform.md)):
 
 ```text
 infra-nexus (this repository)                 build-helpers (bh)
@@ -29,29 +51,26 @@ infra-nexus (this repository)                 build-helpers (bh)
   kubernetes/     workloads, checked on kind
 ```
 
-This repository holds the infrastructure and nothing that deploys or releases it. The
-mechanisms live in build-helpers, which pins a commit of this repository and runs it
-([decision 001](docs/decisions/001-nexus-holds-the-reference-terraform.md)).
+### Getting started
 
-## Modules
-
-| Module | What it creates |
-| --- | --- |
-| [`aws/network-public`](modules/aws/network-public/README.md) | A VPC with public subnets and no NAT gateway |
-| [`aws/ecs-fargate`](modules/aws/ecs-fargate/README.md) | An ECS Fargate cluster whose services a deploy tool updates |
-| [`aws/eks`](modules/aws/eks/README.md) | An EKS cluster with access entries and one node group |
-| [`aws/github-oidc-role`](modules/aws/github-oidc-role/README.md) | An IAM role GitHub Actions assumes without stored keys |
-
-Pin a commit with `?ref=`, so a change only reaches you when you move the pin:
+1. **Pick a module** from the [table below](#modules) and read its README: an example, then its
+   inputs and outputs.
+2. **Pin a release** in the module's `source` with `?ref=v<version>`, so a change only reaches
+   you when you move the pin. [CHANGELOG.md](CHANGELOG.md) says what each release changed,
+   including anything that breaks callers.
+3. **Set your tags** in the AWS provider's `default_tags`: the modules take none as inputs
+   ([AWS modules](modules/aws/README.md)).
+4. **Run `terraform init` and `plan`.** Inputs that would fail late in the cloud are checked at
+   plan time.
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=v0.1.0"
   name   = "demo"
 }
 
 module "ecs" {
-  source     = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=<commit>"
+  source     = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=v0.1.0"
   name       = "demo"
   vpc_id     = module.network.vpc_id
   subnet_ids = module.network.subnet_ids
@@ -60,11 +79,19 @@ module "ecs" {
 }
 ```
 
-Tags come from your provider's `default_tags`: see [AWS modules](modules/aws/README.md). Before
-moving a pin, read the commits since your old one: they say what changed, including anything
-that breaks callers.
+### Modules
 
-## Environments
+| Module | What it creates |
+| --- | --- |
+| [`aws/network-public`](modules/aws/network-public/README.md) | A VPC with public subnets and no NAT gateway |
+| [`aws/ecs-fargate`](modules/aws/ecs-fargate/README.md) | An ECS Fargate cluster whose services a deploy tool updates |
+| [`aws/eks`](modules/aws/eks/README.md) | An EKS cluster with access entries and one node group |
+| [`aws/github-oidc-role`](modules/aws/github-oidc-role/README.md) | An IAM role GitHub Actions assumes without stored keys |
+
+Each module's README has a reference (requirements, resources, inputs, outputs) generated from
+its code, so it can't drift from it.
+
+### Environments
 
 Complete root configurations built from the modules, applied as they are.
 
@@ -72,7 +99,7 @@ Complete root configurations built from the modules, applied as they are.
 | --- | --- |
 | [`environments/bh-e2e`](environments/bh-e2e/README.md) | The AWS and Azure environments build-helpers' end-to-end tests deploy to (ECS, EKS, Container Apps, AKS), and the one-time GitHub OIDC identities its workflow signs in with, so CI holds no cloud keys |
 
-## Kubernetes
+### Kubernetes
 
 Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
 cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service.
@@ -90,43 +117,131 @@ on workload identity), GitOps, and admission policy.
 
 ## Developing
 
+Terraform for the modules and environments, tested with `terraform test` and mock providers;
+Kustomize for the Kubernetes configuration, validated with kubeconform and run on
+[kind](https://kind.sigs.k8s.io/). The checks run through
+[build-helpers](https://github.com/ccn8-caleb/build-helpers) (`bh`), from a Makefile that CI runs
+as it is, so a local run and a CI run are the same.
+
+### Running it locally
+
 ```sh
 go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest
 go install github.com/terraform-docs/terraform-docs@v0.25.1
 go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
-make check
+make check       # formatting, validation, Terraform tests, generated docs, manifests (needs terraform, kubectl)
+make docs        # rewrite each module README's generated reference
 
 go install sigs.k8s.io/kind@v0.33.0   # and Docker, for the cluster tests
-make kind-test                         # create the cluster, apply, smoke-test
-make kind-down
+make kind-test   # create the cluster, apply every app, smoke-test it
+make kind-down   # delete the cluster
 ```
 
+`make check` prints one line per directory and the full output of anything that fails. The kind
+targets use `.kind/kubeconfig` only, so they never change `~/.kube/config`.
+
+### Tests and coverage
+
 `make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
-`modules/` and `environments/`, and every directory's `terraform test` (`bh tf test-all`). It also
-fails when a module README's generated reference (requirements, resources, inputs, outputs) no longer matches
-the module: `make docs` rewrites it from `variables.tf` and `outputs.tf`. The tests are
-plan-only with mock providers, so they need no cloud account. For `kubernetes/`, it checks that
-every image is pinned by digest and validates the manifests against the Kubernetes API schemas
-(needs kubectl). `make kind-test` applies them to a real cluster: see
-[kubernetes/README.md](kubernetes/README.md#checks). CI runs both on every push and pull
-request.
+`modules/` and `environments/`, then every directory's `terraform test` (`bh tf test-all`) and
+`bh tf coverage`. The
+tests are plan-only with mock providers, so they need no cloud account: they check what would be
+created and that bad inputs are rejected. It also fails when a module README's generated
+reference no longer matches the module. For `kubernetes/`, it checks that every image is pinned
+by digest and validates the manifests against the Kubernetes 1.35 API schemas
+(`kubeconform -strict`). `make kind-test` applies them to a real cluster and runs the smoke
+tests ([details](kubernetes/README.md#checks)). CI runs both on every push and pull request.
 
-**Adding a module:** `modules/<cloud>/<module>/` with `versions.tf`, `main.tf`, `variables.tf`,
-`outputs.tf`, a `README.md` with an example and the `BEGIN_TF_DOCS`/`END_TF_DOCS` markers `make docs`
-fills, and `tests/*.tftest.hcl`. Every variable and output
-has a description, input checks that would otherwise fail late in the cloud are `validation`
-blocks, and the tests cover their rejections. Renaming a resource needs a `moved` block, or
-callers' next apply replaces it.
+Terraform has no coverage tool, so coverage here is two counts that `bh tf coverage` computes from
+the configuration and test files: which directories have tests, and which input validation rules
+have a test that triggers them (`expect_failures`). On 2026-12-09:
 
-**Branches:** `feature/*` → `development` → `master`, checked the same way at each step. No
-versions, changelog or tags: callers pin a commit, and the commit message says what changed for
-them.
+| Directory | Test runs | Validation rules tested |
+| --- | ---: | ---: |
+| `modules/aws/github-oidc-role` | 7 | 2 of 2 |
+| `modules/aws/network-public` | 4 | 2 of 2 |
+| `modules/aws/ecs-fargate` | 3 | 2 of 2 |
+| `modules/aws/eks` | 3 | 2 of 2 |
+| `environments/bh-e2e/aws` | 2 | |
+| `environments/bh-e2e/azure` | 3 | |
+| `environments/bh-e2e/bootstrap/aws` | 1 | |
+| `environments/bh-e2e/bootstrap/azure` | 5 | 1 of 1 |
+| **All** | **28 runs, 8 of 8 directories** | **9 of 9** |
 
-## Decisions
+What the counts don't measure: what the tests assert about each resource, and how the real
+clouds behave. The second is what build-helpers' end-to-end tests are for. The Azure
+environment's tests leave out the AKS cluster, because its registry access reads an identity
+only Azure fills in, so AKS is covered by those end-to-end tests alone.
+
+`make check` fails on any gap, so a new directory or validation rule needs its tests in the same
+change. On the Kubernetes side, the one app has a smoke test.
+
+### Layout
+
+```
+modules/<cloud>/<module>/   reusable Terraform: versions, main, variables, outputs, README, tests/
+environments/bh-e2e/        build-helpers' test environments (aws, azure) and their bootstrap identities
+kubernetes/apps/<name>/     a Kustomize app, in namespace <name>
+kubernetes/tests/           smoke-test Jobs, one per file, run by make kind-test
+kubernetes/kind/            the kind test cluster
+docs/decisions/             decision records
+.terraform-docs.yml         settings for the generated module references
+```
+
+### Adding a module
+
+`modules/<cloud>/<module>/` with `versions.tf`, `main.tf`, `variables.tf`, `outputs.tf`, a
+`README.md` with an example and the `BEGIN_TF_DOCS`/`END_TF_DOCS` markers `make docs` fills, and
+`tests/*.tftest.hcl`. Every variable and output has a description, input checks that would
+otherwise fail late in the cloud are `validation` blocks, and the tests cover their rejections.
+Renaming a resource needs a `moved` block, or callers' next apply replaces it.
+
+For a Kubernetes app, see [Adding an app](kubernetes/README.md#adding-an-app).
+
+### Decisions
 
 - [001](docs/decisions/001-nexus-holds-the-reference-terraform.md): the reference Terraform lives here; build-helpers holds the mechanisms
 - [002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md): infra-nexus is the public reference infrastructure, Terraform and Kubernetes
+- [003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md): one version for the whole repository, and test coverage enforced
 
-## Licence
+### Versions and releases
 
-[MIT](LICENSE). Part of the [concatn8](https://concatn8.com) projects.
+`feature/*` → `development` → `master`, checked the same way at each step. The whole repository
+has one version, in [`VERSION`](VERSION) ([decision 003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md)),
+and every release is tagged `v<version>` by CI. Tags are never moved or deleted, so every release
+stays pinnable. Every release bumps the patch number, the minor number moves only for a
+milestone, and 0.x is alpha.
+
+Nobody edits `VERSION` or `CHANGELOG.md` by hand:
+
+1. Every pull request into `development` adds a change file under [`changes/`](changes/README.md),
+   and CI fails one that doesn't (the `no changelog` label skips it). A change that breaks callers
+   says so in it.
+2. Opening the pull request from `development` into `master` runs the Prepare release workflow
+   (`bh changelog release`), which bumps the version and writes the change files into a new
+   `CHANGELOG.md` entry on `development`. The entry can be reworded in review.
+3. Merging it releases: the push to `master` runs the checks and the version gate, then tags the
+   release (`bh changelog tag`).
+
+build-helpers' end-to-end tests still pin `environments/bh-e2e` by commit: the environments are
+released with everything else, but they're root configurations, not modules for callers.
+
+---
+
+## Credits and licence
+
+infra-nexus is [MIT licensed](LICENSE). It's one of the [concatn8](https://concatn8.com)
+projects, alongside [build-helpers](https://github.com/ccn8-caleb/build-helpers), which runs its
+environments.
+
+- **Terraform providers** (downloaded by `terraform init`, not bundled):
+  [hashicorp/aws](https://github.com/hashicorp/terraform-provider-aws),
+  [azurerm](https://github.com/hashicorp/terraform-provider-azurerm),
+  [azuread](https://github.com/hashicorp/terraform-provider-azuread) and
+  [random](https://github.com/hashicorp/terraform-provider-random) (all MPL 2.0).
+- **Reference workload:** [podinfo](https://github.com/stefanprodan/podinfo) by Stefan Prodan
+  (Apache 2.0), pulled by digest from `ghcr.io`.
+- **Tools the checks use:** [terraform-docs](https://github.com/terraform-docs/terraform-docs)
+  (MIT), [kubeconform](https://github.com/yannh/kubeconform) (Apache 2.0),
+  [kind](https://github.com/kubernetes-sigs/kind) and its node image (Apache 2.0), and
+  [build-helpers](https://github.com/ccn8-caleb/build-helpers) (MIT).
