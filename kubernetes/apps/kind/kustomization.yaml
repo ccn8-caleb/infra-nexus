@@ -1,0 +1,6 @@
+# The kind test cluster (kubernetes/kind/cluster.yaml): every app's base as
+# it is, two replicas on the one worker. make kind-test applies it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base/podinfo

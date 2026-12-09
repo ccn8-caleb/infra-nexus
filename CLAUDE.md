@@ -31,7 +31,8 @@ say so before starting.
   `bh k8s validate` (`kubeconform -strict` on every app's `kubectl kustomize` output and on
   `kubernetes/tests`). Needs kubectl and kubeconform.
 - `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml`,
-  applies every app, waits with `bh k8s rollout-wait`, runs the smoke-test Jobs with
+  rolls out every overlay in turn (EKS's and AKS's, then kind's), waiting with
+  `bh k8s rollout-wait` and running the smoke-test Jobs after each with
   `bh k8s job-run`. `make kind-down` deletes it. They use `.kind/kubeconfig` only, never
   `~/.kube/config`. Needs Docker and kind; CI runs it.
 
@@ -52,9 +53,13 @@ say so before starting.
 
 ## Kubernetes
 
-- Apps are Kustomize directories, `kubernetes/apps/<name>/`, with namespace `<name>`: the
-  Makefile relies on that. Each gets a smoke-test Job in `kubernetes/tests/` that reaches it
-  through its Service.
+- Overlay per cluster, as in Flux's reference layout: each app's base is
+  `kubernetes/apps/base/<name>/`, with namespace `<name>`; `kubernetes/apps/<cluster>/` (kind,
+  eks, aks) lists every app and holds only what differs on that cluster; settings several
+  overlays share are Kustomize Components in `kubernetes/components/`. A new app goes into every
+  overlay. The Makefile rolls out every `apps/*/kustomization.yaml` on kind, `apps/kind` last.
+  Don't swap that for `--dry-run=server`: it validates a Deployment, not the pods it creates.
+  Each app gets a smoke-test Job in `kubernetes/tests/` that reaches it through its Service.
 - Images pinned by digest (`tag@sha256:...`); the namespace enforces a Pod Security level
   (restricted unless there's a stated reason). Numeric `runAsUser` when the image's user is a
   name.

@@ -51,9 +51,12 @@ coverage:
 
 # ---- Kubernetes -------------------------------------------------------------
 
-# Every app under kubernetes/apps: a Kustomize directory whose namespace is
-# named after it.
-APPS := $(sort $(patsubst %/,%,$(dir $(wildcard kubernetes/apps/*/kustomization.yaml))))
+# kubernetes/apps/base/<app> is each app as every cluster runs it, and
+# kubernetes/apps/<cluster> is the overlay applied to that cluster, with every
+# app. kind-test rolls out every overlay on the kind cluster in turn, the
+# clouds' first and kind's own last, so the cluster ends on its own overlay.
+KIND_OVERLAY := kubernetes/apps/kind
+OVERLAYS := $(filter-out $(KIND_OVERLAY),$(sort $(patsubst %/,%,$(dir $(wildcard kubernetes/apps/*/kustomization.yaml))))) $(KIND_OVERLAY)
 # The Kubernetes version the manifests are validated against: the kind node
 # image's (kubernetes/kind/cluster.yaml).
 K8S_VERSION := 1.35.8
@@ -64,7 +67,7 @@ K8S_VERSION := 1.35.8
 # -strict on it).
 k8s-check:
 	@$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/tests
-	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/tests
+	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/components kubernetes/tests
 
 # The kind targets use a kubeconfig of their own, so they never change
 # ~/.kube/config or its current context.
@@ -82,16 +85,21 @@ kind-up:
 	    --kubeconfig $(KIND_KUBECONFIG) --wait 120s; \
 	fi
 
-# Applies every app, waits for its rollouts, then runs every smoke test in
-# kubernetes/tests: Jobs that must complete. bh k8s job-run replaces a
+# For each overlay: applies it, waits for every Deployment in it to roll out,
+# then runs every smoke test in kubernetes/tests (Jobs that must complete).
+# The cloud overlays are rolled out for real, not dry-run: a server-side dry
+# run validates a Deployment but not the pods its ReplicaSet will create, so
+# a pod the API server rejects would pass it. bh k8s job-run replaces a
 # previous run, fails as soon as the Job fails, and prints the failed pods'
 # exit codes and logs. Leaves the cluster up: make kind-down removes it.
 kind-test: kind-up
-	@set -e; for a in $(APPS); do ns=$$(basename $$a); echo "== $$a"; \
-	  $(KUBECTL) apply -k $$a; \
-	  $(BH) k8s rollout-wait -n $$ns --timeout 3m $$($(KUBECTL) get deploy -n $$ns -o name); done
-	@set -e; for t in kubernetes/tests/*.yaml; do echo "== $$t"; \
-	  $(BH) k8s job-run --timeout 3m $$t; done
+	@set -e; for o in $(OVERLAYS); do echo "== $$o"; \
+	  $(KUBECTL) apply -k $$o; \
+	  deploys=$$($(KUBECTL) get -k $$o \
+	    -o jsonpath='{range .items[?(@.kind=="Deployment")]}{.metadata.namespace}/{.metadata.name} {end}'); \
+	  for d in $$deploys; do $(BH) k8s rollout-wait -n $${d%%/*} --timeout 3m deployment/$${d#*/}; done; \
+	  for t in kubernetes/tests/*.yaml; do echo "== $$o: $$t"; $(BH) k8s job-run --timeout 3m $$t; done; \
+	done
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)

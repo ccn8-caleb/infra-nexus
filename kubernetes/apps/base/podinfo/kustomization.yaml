@@ -1,5 +1,6 @@
 # podinfo (github.com/stefanprodan/podinfo), a small web service with health
-# endpoints, as the reference workload. Apply with kubectl apply -k.
+# endpoints, as the reference workload: what every cluster runs. Apply a
+# cluster's overlay (kubernetes/apps/<cluster>), not this base.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: podinfo

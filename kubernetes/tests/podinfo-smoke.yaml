@@ -1,4 +1,4 @@
-# Smoke test for kubernetes/apps/podinfo, run by make kind-test after the
+# Smoke test for kubernetes/apps/base/podinfo, run by make kind-test after the
 # rollout: reaches the app through its Service (cluster DNS and kube-proxy,
 # not only the pods), under the namespace's restricted Pod Security level.
 # Not part of the app: it's never applied outside the test cluster.
