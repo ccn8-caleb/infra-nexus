@@ -21,7 +21,7 @@
 | | |
 | --- | --- |
 | **Status** | Alpha: inputs and outputs may still change. No versions or tags: pin a commit, and read the commits since your old pin before moving it |
-| **Tests** | 17 plan-only Terraform test runs with mock providers, in 6 of the 8 Terraform directories: all 4 modules and both AWS environments. The 2 Azure environments have none yet, and nothing fails CI when a directory has no tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
+| **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI doesn't yet fail when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
 | **Real clouds** | The environments are applied to real AWS and Azure by [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run by hand because they're billed |
 | **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=<commit>"` |
 | **Requires** | Terraform 1.9 or later and the AWS provider 6.0 or later for the modules; Kubernetes 1.35 for the manifests |
@@ -150,24 +150,30 @@ by digest and validates the manifests against the Kubernetes 1.35 API schemas
 (`kubeconform -strict`). `make kind-test` applies them to a real cluster and runs the smoke
 tests ([details](kubernetes/README.md#checks)). CI runs both on every push and pull request.
 
-Terraform has no coverage tool, so coverage here is which directories have tests, on 2026-12-08:
+Terraform has no coverage tool, so coverage here is two counts that `bh tf coverage` computes from
+the configuration and test files: which directories have tests, and which input validation rules
+have a test that triggers them (`expect_failures`). On 2026-12-09:
 
-| Directory | Test runs |
-| --- | ---: |
-| `modules/aws/github-oidc-role` | 4 |
-| `modules/aws/network-public` | 4 |
-| `modules/aws/ecs-fargate` | 3 |
-| `modules/aws/eks` | 3 |
-| `environments/bh-e2e/aws` | 2 |
-| `environments/bh-e2e/bootstrap/aws` | 1 |
-| `environments/bh-e2e/azure` | **none** |
-| `environments/bh-e2e/bootstrap/azure` | **none** |
-| **All** | **17 runs, 6 of 8 directories** |
+| Directory | Test runs | Validation rules tested |
+| --- | ---: | ---: |
+| `modules/aws/github-oidc-role` | 7 | 2 of 2 |
+| `modules/aws/network-public` | 4 | 2 of 2 |
+| `modules/aws/ecs-fargate` | 3 | 2 of 2 |
+| `modules/aws/eks` | 3 | 2 of 2 |
+| `environments/bh-e2e/aws` | 2 | |
+| `environments/bh-e2e/azure` | 3 | |
+| `environments/bh-e2e/bootstrap/aws` | 1 | |
+| `environments/bh-e2e/bootstrap/azure` | 5 | 1 of 1 |
+| **All** | **28 runs, 8 of 8 directories** | **9 of 9** |
 
-The two Azure environments are still checked by `validate`, and applied for real by
-build-helpers' end-to-end tests, but nothing tests them in CI. `bh tf test-all` only fails when
-it finds no tests at all, so a directory without them passes unnoticed. Both gaps are the next
-change. On the Kubernetes side, the one app has a smoke test.
+What the counts don't measure: what the tests assert about each resource, and how the real
+clouds behave. The second is what build-helpers' end-to-end tests are for. The Azure
+environment's tests leave out the AKS cluster, because its registry access reads an identity
+only Azure fills in, so AKS is covered by those end-to-end tests alone.
+
+`bh tf test-all` only fails when it finds no tests at all, so for now a directory or rule that
+loses its tests passes CI. `make check` runs `bh tf coverage` once build-helpers 0.1.16 is
+released, and then fails on any gap. On the Kubernetes side, the one app has a smoke test.
 
 ### Layout
 
