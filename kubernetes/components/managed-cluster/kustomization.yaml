@@ -1,0 +1,10 @@
+# Settings for managed clusters (EKS, AKS), applied to every Deployment of the
+# overlays that use it: three replicas, spread across availability zones, so
+# losing a zone or a node leaves each app up; and Linux nodes only, since a
+# managed cluster can have Windows node pools and the images are Linux ones.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: deployment.yaml
+    target:
+      kind: Deployment

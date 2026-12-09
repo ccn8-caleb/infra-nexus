@@ -103,15 +103,17 @@ Complete root configurations built from the modules, applied as they are.
 
 Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
 cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service.
-Details: [kubernetes/README.md](kubernetes/README.md).
+Each app is a Kustomize base, and each cluster (kind, EKS, AKS) has an overlay with every app;
+CI rolls out and smoke-tests every overlay on the kind cluster in turn. Details:
+[kubernetes/README.md](kubernetes/README.md).
 
 | App | What it shows |
 | --- | --- |
-| [`apps/podinfo`](kubernetes/apps/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts |
+| [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-Kustomize overlays for kind, EKS and AKS, core add-ons (ingress, cert-manager, external-secrets
-on workload identity), GitOps, and admission policy.
+core add-ons (ingress, cert-manager, external-secrets on workload identity), GitOps, and
+admission policy.
 
 ---
 
@@ -181,7 +183,9 @@ change. On the Kubernetes side, the one app has a smoke test.
 ```
 modules/<cloud>/<module>/   reusable Terraform: versions, main, variables, outputs, README, tests/
 environments/bh-e2e/        build-helpers' test environments (aws, azure) and their bootstrap identities
-kubernetes/apps/<name>/     a Kustomize app, in namespace <name>
+kubernetes/apps/base/<name>/ a Kustomize app, in namespace <name>
+kubernetes/apps/<cluster>/  a cluster's overlay (kind, eks, aks): every app, what differs there
+kubernetes/components/      settings several overlays share (Kustomize Components)
 kubernetes/tests/           smoke-test Jobs, one per file, run by make kind-test
 kubernetes/kind/            the kind test cluster
 docs/decisions/             decision records
