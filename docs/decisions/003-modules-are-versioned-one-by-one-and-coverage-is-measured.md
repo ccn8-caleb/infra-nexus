@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft.
+Decided (2026-12-08).
 
 ## Context
 
