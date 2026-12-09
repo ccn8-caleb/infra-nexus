@@ -4,8 +4,12 @@
 #   manifests (images pinned by digest, schema validation).
 # - kind: a throwaway kind cluster on the runner, where every app is applied,
 #   rolled out and smoke-tested.
-# Nothing here deploys or releases: callers pin a commit of this repository,
-# and deploying is build-helpers' job.
+# - On pull requests into development, a change file under changes/ (the
+#   "no changelog" label skips it).
+# - On master, every push is a release: the version gate, then the tag job
+#   tags it v<version> (bh changelog tag). release.yml prepares the version
+#   and changelog on the release pull request.
+# Nothing here deploys: that's build-helpers' job.
 # Branches: feature branches → development → master, checked the same way.
 name: Check
 
@@ -30,6 +34,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the base branch, for the change-file check
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -37,6 +43,21 @@ jobs:
       # bh's Terraform and Kubernetes helpers run the checks.
       - name: Install bh
         run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      # Every pull request into development adds a change file, which the
+      # release turns into the changelog entry (changes/README.md). A
+      # "no changelog" label skips it, for changes callers won't notice.
+      - name: Check the change files
+        run: |
+          if [ "${{ github.base_ref }}" = development ] && [ "${{ contains(github.event.pull_request.labels.*.name, 'no changelog') }}" != true ]; then
+            bh changelog check --base "origin/${{ github.base_ref }}"
+          else
+            bh changelog check
+          fi
+      # Every push to master is a release, so it needs a version that hasn't
+      # been released yet. Fails before anything is tagged.
+      - name: Check the version is a new release
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: bh changelog tag --check "${{ github.sha }}" --version-file VERSION
       # Generates each module's README reference; make check fails if one is stale.
       - name: Install terraform-docs
         run: go install github.com/terraform-docs/terraform-docs@v0.25.1
@@ -84,3 +105,30 @@ jobs:
       - name: Delete the cluster
         if: always()
         run: make kind-down
+
+  # Tag the release v<version>, so callers can pin it. Runs after both
+  # checks pass on a push to master. Re-running is safe: an existing tag on
+  # this commit is left alone, and a tag is never moved.
+  tag:
+    needs: [check, kind]
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    concurrency:
+      group: release-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Tag the release
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bh changelog tag "$GITHUB_SHA" --version-file VERSION --name infra-nexus

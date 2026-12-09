@@ -10,7 +10,7 @@ one the account already has (an account can have only one per URL).
 
 ```hcl
 module "deploy_role" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/github-oidc-role?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/github-oidc-role?ref=v0.1.0"
 
   role_name           = "demo-github-deploy"
   subjects            = ["repo:OWNER/REPO:environment:production"]

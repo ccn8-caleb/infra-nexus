@@ -3,9 +3,11 @@
 The concatn8 projects' public reference infrastructure: reusable Terraform modules under
 `modules/<cloud>/<module>/`, complete environments built from them under `environments/`, and
 reference Kubernetes configuration under `kubernetes/`. It holds no deployment or release mechanisms: those
-belong to build-helpers, which pins a commit of this repository and runs the environments. Why:
-decisions [001](docs/decisions/001-nexus-holds-the-reference-terraform.md) and
-[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md).
+belong to build-helpers, which pins a commit of this repository and runs the environments; this
+repository's release workflows only call `bh`. Why: decisions
+[001](docs/decisions/001-nexus-holds-the-reference-terraform.md),
+[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md) and
+[003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md).
 
 It's a portfolio display case: keep everything here validating and tested, and don't add
 experiments. terraform-nexus (private) is the place for Terraform experiments; don't link to it.
@@ -33,6 +35,21 @@ say so before starting.
   `bh k8s job-run`. `make kind-down` deletes it. They use `.kind/kubeconfig` only, never
   `~/.kube/config`. Needs Docker and kind; CI runs it.
 
+## Releases
+
+- `VERSION` holds the version (`x.y.z`); every release is tagged `v<version>` and gets a
+  `## [x.y.z] — YYYY-MM-DD — Title` entry in `CHANGELOG.md`. Patch bump per release; minor only
+  when the user calls a milestone; 0.x is alpha.
+- **Don't bump `VERSION` or write `CHANGELOG.md` entries by hand.** Every PR into `development`
+  adds a change file under `changes/` (format: `changes/README.md`; CI runs `bh changelog check`;
+  the `no changelog` label skips it). A change that breaks callers says **Breaking:** in its
+  change file, naming the module and what to change.
+- Opening the `development` → `master` PR runs `.github/workflows/release.yml`, which bumps the
+  version and writes the entry with `bh changelog release`. Its title is the entry's title; a
+  `minor` label is a milestone, a `maintenance` label releases with no change files.
+- Every push to `master` is a release: `check.yml` fails it if `v<version>` is already released,
+  then tags it with `bh changelog tag`. Don't tag by hand, and never move or delete a tag.
+
 ## Kubernetes
 
 - Apps are Kustomize directories, `kubernetes/apps/<name>/`, with namespace `<name>`: the
@@ -46,9 +63,9 @@ say so before starting.
 ## What goes here
 
 - Terraform and Kubernetes configuration, with their tests and READMEs. No scripts that deploy,
-  release, tag or clean up: put those in build-helpers.
-- No version file, changelog or tags. Callers pin a commit (`?ref=<commit>`), and the commit
-  messages say what changed, including anything that breaks callers.
+  release, tag or clean up: put those in build-helpers. The workflows only call `bh`.
+- One version for the whole repository ([decision 003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md)):
+  callers pin a release tag (`?ref=v<version>`). See Releases below.
 
 ## Modules
 
