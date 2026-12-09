@@ -11,7 +11,7 @@ breaker), so a deploy tool sees `rolloutState: FAILED` instead of waiting for it
 
 ```hcl
 module "ecs" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=v0.1.0"
 
   name       = "demo"
   vpc_id     = module.network.vpc_id

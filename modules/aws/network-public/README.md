@@ -10,7 +10,7 @@ put in it.
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=v0.1.0"
 
   name        = "demo"
   cidr_block  = "10.42.0.0/16" # the default

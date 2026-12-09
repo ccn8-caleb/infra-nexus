@@ -12,7 +12,7 @@
 
 <p align="center">
   <b><a href="#modules">Browse the modules</a></b> ·
-  <a href="https://github.com/ccn8-caleb/infra-nexus/commits/master">Changes</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/ccn8-caleb/infra-nexus/issues">Report a problem</a>
 </p>
 
@@ -20,10 +20,10 @@
 
 | | |
 | --- | --- |
-| **Status** | Alpha: inputs and outputs may still change. No versions or tags: pin a commit, and read the commits since your old pin before moving it |
+| **Version** | 0.1.0, alpha: inputs and outputs may still change in any release. Pin a tag, and read the [changelog](CHANGELOG.md) between your pin and the new one before moving it |
 | **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI fails when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
 | **Real clouds** | The environments are applied to real AWS and Azure by [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run by hand because they're billed |
-| **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=<commit>"` |
+| **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=v0.1.0"` |
 | **Requires** | Terraform 1.9 or later and the AWS provider 6.0 or later for the modules; Kubernetes 1.35 for the manifests |
 
 ## Contents
@@ -31,7 +31,7 @@
 - [Using infra-nexus](#using-infra-nexus)
   - [Getting started](#getting-started) · [Modules](#modules) · [Environments](#environments) · [Kubernetes](#kubernetes)
 - [Developing](#developing)
-  - [Running it locally](#running-it-locally) · [Tests and coverage](#tests-and-coverage) · [Layout](#layout) · [Adding a module](#adding-a-module) · [Decisions](#decisions) · [Branches and pinning](#branches-and-pinning)
+  - [Running it locally](#running-it-locally) · [Tests and coverage](#tests-and-coverage) · [Layout](#layout) · [Adding a module](#adding-a-module) · [Decisions](#decisions) · [Versions and releases](#versions-and-releases)
 - [Credits and licence](#credits-and-licence)
 
 ---
@@ -40,9 +40,9 @@
 
 infra-nexus is the infrastructure the concatn8 projects run on, kept as a reference: reusable
 Terraform modules, the environments built from them, and Kubernetes configuration for the
-clusters they create. It holds nothing that deploys or releases. Those mechanisms live in
-[build-helpers](https://github.com/ccn8-caleb/build-helpers), which pins a commit of this
-repository and runs it ([decision 001](docs/decisions/001-nexus-holds-the-reference-terraform.md)):
+clusters they create. It holds no deploy or release scripts: those live in
+[build-helpers](https://github.com/ccn8-caleb/build-helpers), whose `bh` releases this repository
+and which runs its environments ([decision 001](docs/decisions/001-nexus-holds-the-reference-terraform.md)):
 
 ```text
 infra-nexus (this repository)                 build-helpers (bh)
@@ -55,8 +55,9 @@ infra-nexus (this repository)                 build-helpers (bh)
 
 1. **Pick a module** from the [table below](#modules) and read its README: an example, then its
    inputs and outputs.
-2. **Pin a commit** in the module's `source` with `?ref=<commit>`, so a change only reaches you
-   when you move the pin.
+2. **Pin a release** in the module's `source` with `?ref=v<version>`, so a change only reaches
+   you when you move the pin. [CHANGELOG.md](CHANGELOG.md) says what each release changed,
+   including anything that breaks callers.
 3. **Set your tags** in the AWS provider's `default_tags`: the modules take none as inputs
    ([AWS modules](modules/aws/README.md)).
 4. **Run `terraform init` and `plan`.** Inputs that would fail late in the cloud are checked at
@@ -64,12 +65,12 @@ infra-nexus (this repository)                 build-helpers (bh)
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=<commit>"
+  source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/network-public?ref=v0.1.0"
   name   = "demo"
 }
 
 module "ecs" {
-  source     = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=<commit>"
+  source     = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/ecs-fargate?ref=v0.1.0"
   name       = "demo"
   vpc_id     = module.network.vpc_id
   subnet_ids = module.network.subnet_ids
@@ -203,11 +204,27 @@ For a Kubernetes app, see [Adding an app](kubernetes/README.md#adding-an-app).
 - [002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md): infra-nexus is the public reference infrastructure, Terraform and Kubernetes
 - [003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md): one version for the whole repository, and test coverage enforced
 
-### Branches and pinning
+### Versions and releases
 
-`feature/*` → `development` → `master`, checked the same way at each step. There are no
-versions, changelog or tags: callers pin a commit, and each commit message says what changed for
-them, including anything that breaks callers.
+`feature/*` → `development` → `master`, checked the same way at each step. The whole repository
+has one version, in [`VERSION`](VERSION) ([decision 003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md)),
+and every release is tagged `v<version>` by CI. Tags are never moved or deleted, so every release
+stays pinnable. Every release bumps the patch number, the minor number moves only for a
+milestone, and 0.x is alpha.
+
+Nobody edits `VERSION` or `CHANGELOG.md` by hand:
+
+1. Every pull request into `development` adds a change file under [`changes/`](changes/README.md),
+   and CI fails one that doesn't (the `no changelog` label skips it). A change that breaks callers
+   says so in it.
+2. Opening the pull request from `development` into `master` runs the Prepare release workflow
+   (`bh changelog release`), which bumps the version and writes the change files into a new
+   `CHANGELOG.md` entry on `development`. The entry can be reworded in review.
+3. Merging it releases: the push to `master` runs the checks and the version gate, then tags the
+   release (`bh changelog tag`).
+
+build-helpers' end-to-end tests still pin `environments/bh-e2e` by commit: the environments are
+released with everything else, but they're root configurations, not modules for callers.
 
 ---
 
