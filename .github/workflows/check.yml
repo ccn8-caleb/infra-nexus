@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  BH_VERSION: v0.1.15
+  BH_VERSION: v0.1.16
   # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
   KUBECTL_VERSION: v1.35.8
 

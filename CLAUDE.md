@@ -20,7 +20,8 @@ say so before starting.
 - `make check`: `terraform fmt`, `init -backend=false` + validate, and every directory's
   `terraform test` with `bh tf test-all` (mock providers, no cloud access), across `modules/` and
   `environments/`. Needs terraform, `bh` and terraform-docs on `PATH`. CI runs it. It also fails
-  when a module README's generated reference is stale.
+  when a module README's generated reference is stale, and on any coverage gap (`bh tf coverage`):
+  a Terraform directory without tests, or a `validation` rule no test run triggers.
 - `make docs`: rewrites each module README's reference between the `BEGIN_TF_DOCS` and
   `END_TF_DOCS` markers from its variables and outputs (settings: `.terraform-docs.yml`). Run it
   after changing a variable, output, resource or provider requirement, and commit the result.

@@ -66,3 +66,31 @@ run "rejects_no_subjects" {
   }
   expect_failures = [var.subjects]
 }
+
+run "accepts_the_longest_session" {
+  command = plan
+  variables {
+    max_session_duration = 43200
+  }
+
+  assert {
+    condition     = aws_iam_role.this.max_session_duration == 43200
+    error_message = "a 12-hour session is the longest IAM allows"
+  }
+}
+
+run "rejects_a_session_under_an_hour" {
+  command = plan
+  variables {
+    max_session_duration = 3599
+  }
+  expect_failures = [var.max_session_duration]
+}
+
+run "rejects_a_session_over_12_hours" {
+  command = plan
+  variables {
+    max_session_duration = 43201
+  }
+  expect_failures = [var.max_session_duration]
+}
