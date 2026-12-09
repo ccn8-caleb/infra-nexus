@@ -195,6 +195,7 @@ For a Kubernetes app, see [Adding an app](kubernetes/README.md#adding-an-app).
 
 - [001](docs/decisions/001-nexus-holds-the-reference-terraform.md): the reference Terraform lives here; build-helpers holds the mechanisms
 - [002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md): infra-nexus is the public reference infrastructure, Terraform and Kubernetes
+- [003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md): one version for the whole repository, and test coverage enforced
 
 ### Branches and pinning
 
