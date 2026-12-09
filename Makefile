@@ -13,9 +13,9 @@ CHECKED := modules environments
 # Every module directory: each has a README its reference is generated into.
 MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
-.PHONY: check fmt validate test docs docs-check k8s-check kind-up kind-test kind-down
+.PHONY: check fmt validate test coverage docs docs-check k8s-check kind-up kind-test kind-down
 
-check: fmt docs-check validate test k8s-check
+check: fmt docs-check validate test coverage k8s-check
 
 # Writes each module's reference (requirements, resources, inputs, outputs) into
 # its README, between the BEGIN_TF_DOCS and END_TF_DOCS markers.
@@ -42,6 +42,12 @@ validate:
 # finds no tests.
 test:
 	@set -e; for d in $(CHECKED); do $(BH) terraform test-all $$d; done
+
+# Test coverage, which Terraform has no tool for: every directory with .tf
+# files has tests, and every variable validation rule has a test run that
+# triggers it (expect_failures). Fails on any gap. Reads files only.
+coverage:
+	@$(BH) terraform coverage $(CHECKED)
 
 # ---- Kubernetes -------------------------------------------------------------
 

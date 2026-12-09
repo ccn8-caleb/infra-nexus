@@ -21,7 +21,7 @@
 | | |
 | --- | --- |
 | **Status** | Alpha: inputs and outputs may still change. No versions or tags: pin a commit, and read the commits since your old pin before moving it |
-| **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI doesn't yet fail when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
+| **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI fails when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
 | **Real clouds** | The environments are applied to real AWS and Azure by [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run by hand because they're billed |
 | **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=<commit>"` |
 | **Requires** | Terraform 1.9 or later and the AWS provider 6.0 or later for the modules; Kubernetes 1.35 for the manifests |
@@ -142,7 +142,8 @@ targets use `.kind/kubeconfig` only, so they never change `~/.kube/config`.
 ### Tests and coverage
 
 `make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
-`modules/` and `environments/`, then every directory's `terraform test` (`bh tf test-all`). The
+`modules/` and `environments/`, then every directory's `terraform test` (`bh tf test-all`) and
+`bh tf coverage`. The
 tests are plan-only with mock providers, so they need no cloud account: they check what would be
 created and that bad inputs are rejected. It also fails when a module README's generated
 reference no longer matches the module. For `kubernetes/`, it checks that every image is pinned
@@ -171,9 +172,8 @@ clouds behave. The second is what build-helpers' end-to-end tests are for. The A
 environment's tests leave out the AKS cluster, because its registry access reads an identity
 only Azure fills in, so AKS is covered by those end-to-end tests alone.
 
-`bh tf test-all` only fails when it finds no tests at all, so for now a directory or rule that
-loses its tests passes CI. `make check` runs `bh tf coverage` once build-helpers 0.1.16 is
-released, and then fails on any gap. On the Kubernetes side, the one app has a smoke test.
+`make check` fails on any gap, so a new directory or validation rule needs its tests in the same
+change. On the Kubernetes side, the one app has a smoke test.
 
 ### Layout
 
