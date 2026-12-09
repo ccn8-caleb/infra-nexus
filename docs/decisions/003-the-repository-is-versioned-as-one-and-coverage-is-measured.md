@@ -155,7 +155,7 @@ build-helpers itself, and `bh tf coverage` measures coverage. This repository's 
   hadn't made. Given the options above, they chose option 2, one version for the whole
   repository, kept in the same way as the other concatn8 projects.
 - The owner asked that the mechanism stay in build-helpers, since build-helpers is meant to hold
-  the scripting that builds and ships this repository's infrastructure. **[unconfirmed: carried
-  over from the earlier draft]**
-- Coverage option 2. **[unconfirmed: the earlier draft recorded this as the owner's choice on
-  2026-12-08; to be confirmed]**
+  the scripting that builds and ships this repository's infrastructure, and confirmed it on
+  2026-12-09.
+- The owner chose coverage option 2, directories and input validations, and confirmed it on
+  2026-12-09.
