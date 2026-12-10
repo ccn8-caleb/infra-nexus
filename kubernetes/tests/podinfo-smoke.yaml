@@ -7,6 +7,10 @@ kind: Job
 metadata:
   name: podinfo-smoke
   namespace: podinfo
+  labels:
+    app.kubernetes.io/name: podinfo-smoke
+    app.kubernetes.io/part-of: infra-nexus
+    kintsugi.tier: app
 spec:
   backoffLimit: 3
   activeDeadlineSeconds: 120
