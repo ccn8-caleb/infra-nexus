@@ -59,11 +59,15 @@ say so before starting.
 
 ## Kubernetes
 
-- Overlay per cluster, as in Flux's reference layout: each app's base is
-  `kubernetes/apps/base/<name>/`, with namespace `<name>`; `kubernetes/apps/<cluster>/` (kind,
-  eks, aks) lists every app and holds only what differs on that cluster; settings several
-  overlays share are Kustomize Components in `kubernetes/components/`. A new app goes into every
-  overlay. The Makefile rolls out every `apps/*/kustomization.yaml` on kind, `apps/kind` last.
+- Each app's base, `kubernetes/apps/base/<name>/` with namespace `<name>`, is the app alone and
+  needs nothing from the platform. Its overlay per cluster, `kubernetes/apps/<cluster>/<name>/`,
+  adds Components from `kubernetes/components/` (`gateway-route`, `store-secret`,
+  `managed-cluster`); `kubernetes/apps/<cluster>/` lists every app's overlay. Each app is one Flux
+  `Kustomization` in `clusters/<cluster>/apps.yaml`, labelled `infra-nexus/layer: app`, with
+  `dependsOn` naming the modules its components need: its requirements. Components take no
+  `${...}` variables (kind-test applies the overlays with kubectl): they read the app from its
+  overlay with Kustomize `replacements`. The Makefile rolls out every `apps/*/kustomization.yaml`
+  on kind, `apps/kind` last.
   Don't swap that for `--dry-run=server`: it validates a Deployment, not the pods it creates.
   Each app gets a smoke-test Job in `kubernetes/tests/` that reaches it through its Service.
 - Labels: each app's base `kustomization.yaml` sets `app.kubernetes.io/name`,
@@ -75,8 +79,8 @@ say so before starting.
   name.
 - `K8S_VERSION` in the Makefile, the kind node image and `KUBECTL_VERSION` in CI move together.
 - GitOps with Flux ([decision 004](docs/decisions/004-clusters-are-reconciled-by-flux-from-release-tags.md)):
-  `kubernetes/clusters/<cluster>/` is each cluster's entry point (Flux, its source, a Flux
-  `Kustomization` for `apps/<cluster>`). EKS and AKS follow release tags in a semver range; kind
+  `kubernetes/clusters/<cluster>/` is each cluster's entry point (Flux, its source, its
+  modules, a Flux `Kustomization` per app). EKS and AKS follow release tags in a semver range; kind
   follows the OCI artifact `make kind-test` pushes. A new cluster gets a `clusters/` directory
   as well as an overlay. Only the Flux controllers in use are installed (`FLUX_COMPONENTS`).
 - `FLUX_VERSION` in the Makefile and in CI move together, with `make flux-components` after.

@@ -1,0 +1,16 @@
+# Every request on the public Gateway's HTTPS listener, whatever the host,
+# goes to the app's Service (plain HTTP is redirected to HTTPS). The name,
+# the Service and its port are filled in from the app (kustomization.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app
+spec:
+  parentRefs:
+    - name: public
+      namespace: envoy-gateway-system
+      sectionName: https
+  rules:
+    - backendRefs:
+        - name: app
+          port: 1

@@ -103,8 +103,11 @@ Complete root configurations built from the modules, applied as they are.
 
 Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
 cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service
-and through the Gateway. Each app is a Kustomize base, and each cluster (kind, EKS, AKS) has an
-overlay with every app; CI rolls out and smoke-tests every overlay on the kind cluster in turn.
+and through the Gateway. Each app is a Kustomize base that needs nothing from the platform, and
+each cluster (kind, EKS, AKS) has an overlay of it that adds what it uses, a route through the
+Gateway or its settings from the secret store, as Components, with the modules those need as the
+app's requirements; CI rolls out and smoke-tests every cluster's overlays on the kind cluster in
+turn.
 Each cluster runs [Flux](https://fluxcd.io/), which installs the infrastructure the apps need,
 then reconciles its overlay: EKS and AKS from this repository's release tags, and kind, in CI,
 from the commit under test. Details: [kubernetes/README.md](kubernetes/README.md).
@@ -205,8 +208,8 @@ change. On the Kubernetes side, the one app has a smoke test.
 modules/<cloud>/<module>/   reusable Terraform: versions, main, variables, outputs, README, tests/
 environments/bh-e2e/        build-helpers' test environments (aws, azure) and their bootstrap identities
 kubernetes/apps/base/<name>/ a Kustomize app, in namespace <name>
-kubernetes/apps/<cluster>/  a cluster's overlay (kind, eks, aks): every app, what differs there
-kubernetes/components/      settings several overlays share (Kustomize Components)
+kubernetes/apps/<cluster>/  a cluster's apps (kind, eks, aks): an overlay per app, with the components it adds
+kubernetes/components/      what an app's overlay can add (Kustomize Components)
 kubernetes/tests/           smoke-test Jobs, one per file, run by make kind-test
 kubernetes/kind/            the kind test cluster
 docs/decisions/             decision records

@@ -1,0 +1,81 @@
+# Component gateway-route: exposes an app through the public Gateway. Adds
+# an HTTPRoute on the Gateway's HTTPS listener that sends every request to
+# the app's Service, and labels the app's Namespace infra-nexus/gateway:
+# public, which the Gateway requires before a namespace can attach routes.
+#
+# For one app's overlay (kubernetes/apps/<cluster>/<app>), whose Namespace
+# and Service it reads: the route takes the Service's name and its port
+# named http. A Service without one fails the build, so make k8s-check
+# catches it.
+#
+# Needs the gateway module with its tls component: list gateway in the
+# app's dependsOn (kubernetes/clusters/<cluster>/apps.yaml).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - httproute.yaml
+patches:
+  - target:
+      kind: Namespace
+    patch: |
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: any
+        labels:
+          infra-nexus/gateway: public
+replacements:
+  # The app's labels (from its Namespace, which its base labels), as the
+  # base's own resources have them.
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/name]
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/name]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/part-of]
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/part-of]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[kintsugi.tier]
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: app
+        fieldPaths:
+          - metadata.labels.[kintsugi.tier]
+        options:
+          create: true
+  - source:
+      kind: Service
+      fieldPath: spec.ports.[name=http].port
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: app
+        fieldPaths:
+          - spec.rules.0.backendRefs.0.port
+  - source:
+      kind: Service
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: HTTPRoute
+          name: app
+        fieldPaths:
+          - spec.rules.0.backendRefs.0.name
+          - metadata.name

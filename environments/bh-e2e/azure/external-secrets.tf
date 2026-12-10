@@ -63,12 +63,20 @@ resource "time_sleep" "key_vault_writer" {
   depends_on      = [azurerm_role_assignment.key_vault_writer]
 }
 
-# The reference app's secret (kubernetes/apps/base/podinfo/externalsecret.yaml
-# reads it by this name).
-resource "azurerm_key_vault_secret" "podinfo_message" {
+# The reference app's settings: a JSON object, one key per environment
+# variable, which the store-secret component (kubernetes/components/
+# store-secret) reads as infra-nexus-<app>.
+resource "azurerm_key_vault_secret" "podinfo" {
   count        = var.enable_aks ? 1 : 0
-  name         = "infra-nexus-podinfo-message"
-  value        = "Hello from Azure Key Vault, through external-secrets"
+  name         = "infra-nexus-podinfo"
+  value        = jsonencode({ PODINFO_UI_MESSAGE = "Hello from Azure Key Vault, through external-secrets" })
   key_vault_id = azurerm_key_vault.this[0].id
   depends_on   = [time_sleep.key_vault_writer]
+}
+
+# Was podinfo's message alone (infra-nexus-podinfo-message). The name changes
+# too, so the secret is still replaced.
+moved {
+  from = azurerm_key_vault_secret.podinfo_message
+  to   = azurerm_key_vault_secret.podinfo
 }
