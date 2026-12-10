@@ -146,6 +146,10 @@ make kind-down   # delete the cluster
 `make check` prints one line per directory and the full output of anything that fails. The kind
 targets use `.kind/kubeconfig` only, so they never change `~/.kube/config`.
 
+Every directory's `terraform init` shares one provider cache, `.terraform-plugins/` (set
+`TF_PLUGIN_CACHE_DIR` to use your own), so each provider is downloaded once per run instead of
+once per directory, and not again on the next run. CI starts with an empty one each time.
+
 Every check runs through bh: the Terraform ones through `bh tf`, and the Kubernetes and kind steps
 through [`bh run`](https://build-docs.concatn8.com/helpers/run/), which runs each command as it
 is and times it. With `BH_REPORT=bh-report.json` set, each one adds a record (duration, outcome,

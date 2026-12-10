@@ -18,6 +18,13 @@ KIND ?= kind
 FLUX ?= flux
 DOCKER ?= docker
 CHECKED := modules environments
+# One provider cache for every directory's terraform init, kept between runs:
+# each provider is downloaded once, not once per directory. Lock files aren't
+# committed here (.gitignore), so terraform has no checksums to check the
+# cache against and would skip it; TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE
+# lets it use the cache anyway. Set TF_PLUGIN_CACHE_DIR to use your own.
+export TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform-plugins
+export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE ?= true
 # Every module directory: each has a README its reference is generated into.
 MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
@@ -41,15 +48,18 @@ fmt:
 	@set -e; for d in $(CHECKED); do $(BH) terraform fmt-check $$d; done
 
 # init -backend=false and validate in every directory with .tf files.
-validate:
+validate: | $(TF_PLUGIN_CACHE_DIR)
 	@set -e; for d in $(CHECKED); do $(BH) terraform validate-all $$d; done
 
 # Every directory's own tests (tests/*.tftest.hcl): plan-only with mock
 # providers, so no cloud access is needed. bh tf test-all runs init and
 # terraform test in each, reports every failing directory, and fails if it
 # finds no tests.
-test:
+test: | $(TF_PLUGIN_CACHE_DIR)
 	@set -e; for d in $(CHECKED); do $(BH) terraform test-all $$d; done
+
+$(TF_PLUGIN_CACHE_DIR):
+	@mkdir -p $@
 
 # Test coverage, which Terraform has no tool for: every directory with .tf
 # files has tests, and every variable validation rule has a test run that
