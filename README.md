@@ -104,7 +104,9 @@ Complete root configurations built from the modules, applied as they are.
 Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
 cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service.
 Each app is a Kustomize base, and each cluster (kind, EKS, AKS) has an overlay with every app;
-CI rolls out and smoke-tests every overlay on the kind cluster in turn. Details:
+CI rolls out and smoke-tests every overlay on the kind cluster in turn. Each cluster runs
+[Flux](https://fluxcd.io/), which reconciles its overlay: EKS and AKS from this repository's
+release tags, and kind, in CI, from the commit under test. Details:
 [kubernetes/README.md](kubernetes/README.md).
 
 | App | What it shows |
@@ -112,8 +114,10 @@ CI rolls out and smoke-tests every overlay on the kind cluster in turn. Details:
 | [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-core add-ons (ingress, cert-manager, external-secrets on workload identity), GitOps, and
-admission policy.
+the Kubernetes checks run through `bh run`, so each step reports its duration and outcome and every
+CI job ends with a summary; cluster add-ons installed by Flux (Gateway API with Envoy Gateway,
+cert-manager, external-secrets on workload identity); Flux reporting each release it applies on a
+cluster back to GitHub as a commit status; then admission policy.
 
 ---
 
@@ -131,11 +135,12 @@ as it is, so a local run and a CI run are the same.
 go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest
 go install github.com/terraform-docs/terraform-docs@v0.25.1
 go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+# and the flux CLI at FLUX_VERSION (Makefile): https://github.com/fluxcd/flux2/releases
 make check       # formatting, validation, Terraform tests, generated docs, manifests (needs terraform, kubectl)
 make docs        # rewrite each module README's generated reference
 
 go install sigs.k8s.io/kind@v0.33.0   # and Docker, for the cluster tests
-make kind-test   # create the cluster, apply every app, smoke-test it
+make kind-test   # create the cluster, apply every app, smoke-test it, then the same through Flux
 make kind-down   # delete the cluster
 ```
 
@@ -207,6 +212,7 @@ For a Kubernetes app, see [Adding an app](kubernetes/README.md#adding-an-app).
 - [001](docs/decisions/001-nexus-holds-the-reference-terraform.md): the reference Terraform lives here; build-helpers holds the mechanisms
 - [002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md): infra-nexus is the public reference infrastructure, Terraform and Kubernetes
 - [003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md): one version for the whole repository, and test coverage enforced
+- [004](docs/decisions/004-clusters-are-reconciled-by-flux-from-release-tags.md): clusters are reconciled by Flux, from release tags, before any add-ons
 
 ### Versions and releases
 

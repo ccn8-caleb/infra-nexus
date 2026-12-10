@@ -6,8 +6,9 @@ reference Kubernetes configuration under `kubernetes/`. It holds no deployment o
 belong to build-helpers, which pins a commit of this repository and runs the environments; this
 repository's release workflows only call `bh`. Why: decisions
 [001](docs/decisions/001-nexus-holds-the-reference-terraform.md),
-[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md) and
-[003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md).
+[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md),
+[003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md) and
+[004](docs/decisions/004-clusters-are-reconciled-by-flux-from-release-tags.md).
 
 It's a portfolio display case: keep everything here validating and tested, and don't add
 experiments. terraform-nexus (private) is the place for Terraform experiments; don't link to it.
@@ -30,11 +31,16 @@ say so before starting.
 - `make check` also runs `k8s-check`: images pinned by digest (`bh k8s image-lint`) and
   `bh k8s validate` (`kubeconform -strict` on every app's `kubectl kustomize` output and on
   `kubernetes/tests`). Needs kubectl and kubeconform.
-- `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml`,
-  rolls out every overlay in turn (EKS's and AKS's, then kind's), waiting with
-  `bh k8s rollout-wait` and running the smoke-test Jobs after each with
-  `bh k8s job-run`. `make kind-down` deletes it. They use `.kind/kubeconfig` only, never
-  `~/.kube/config`. Needs Docker and kind; CI runs it.
+- `make check` also runs `flux-check`: `kubernetes/flux-system/gotk-components.yaml` must be what
+  the flux CLI at `FLUX_VERSION` generates. Regenerate it with `make flux-components` (needs
+  Docker buildx for the digests); never edit it by hand. The flux CLI must be `FLUX_VERSION`.
+- `make kind-test`: creates (or reuses) the kind cluster from `kubernetes/kind/cluster.yaml` and a
+  registry next to it, rolls out every overlay in turn (EKS's and AKS's, then kind's), waiting
+  with `bh k8s rollout-wait` and running the smoke-test Jobs after each with `bh k8s job-run`.
+  Then it deletes kind's overlay, pushes the working tree (`kubernetes/` only) to the registry,
+  installs Flux, applies `kubernetes/clusters/kind`, waits for Flux and runs the smoke tests
+  again. `make kind-down` deletes the cluster and the registry. They use `.kind/kubeconfig` only,
+  never `~/.kube/config`. Needs Docker, kind and flux; CI runs it.
 
 ## Releases
 
@@ -64,6 +70,13 @@ say so before starting.
   (restricted unless there's a stated reason). Numeric `runAsUser` when the image's user is a
   name.
 - `K8S_VERSION` in the Makefile, the kind node image and `KUBECTL_VERSION` in CI move together.
+- GitOps with Flux ([decision 004](docs/decisions/004-clusters-are-reconciled-by-flux-from-release-tags.md)):
+  `kubernetes/clusters/<cluster>/` is each cluster's entry point (Flux, its source, a Flux
+  `Kustomization` for `apps/<cluster>`). EKS and AKS follow release tags in a semver range; kind
+  follows the OCI artifact `make kind-test` pushes. A new cluster gets a `clusters/` directory
+  as well as an overlay. Only the Flux controllers in use are installed (`FLUX_COMPONENTS`).
+- `FLUX_VERSION` in the Makefile and in CI move together, with `make flux-components` after.
+  Check the Flux release's supported Kubernetes versions when moving either.
 
 ## What goes here
 

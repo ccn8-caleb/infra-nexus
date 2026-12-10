@@ -1,0 +1,31 @@
+# Where Flux fetches this repository from on the kind test cluster: an OCI
+# artifact that make kind-test pushes from the working tree into a registry
+# next to the cluster, so the test checks the change being made, committed or
+# not, rather than what's on GitHub. The registry is plain HTTP and only on
+# the kind Docker network (and 127.0.0.1 on the host), hence insecure.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: oci://infra-nexus-registry:5000/infra-nexus
+  ref:
+    tag: local
+  insecure: true
+---
+# Flux keeps this directory (Flux itself, this source, the apps) in sync,
+# and removes what's taken out of it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/clusters/kind
+  prune: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system

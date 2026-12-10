@@ -1,0 +1,17 @@
+# Every app, as the aks overlay (kubernetes/apps/aks) has them. wait: Ready
+# only once every Deployment has rolled out, so a failed rollout shows here.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/apps/aks
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
