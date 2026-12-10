@@ -113,13 +113,16 @@ from the commit under test. Details: [kubernetes/README.md](kubernetes/README.md
 | --- | --- |
 | [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones; exposed through the public Gateway |
 
-| Infrastructure | What it shows |
+| Modules | What they show |
 | --- | --- |
-| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/), [cert-manager](https://cert-manager.io/) and [external-secrets](https://external-secrets.io/) installed by Flux from their Helm charts (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer: HTTPS with a certificate cert-manager renews, HTTP redirected to it, and only namespaces that opt in can route through it. Certificates come from the cluster's own CA until there's a public hostname; Let's Encrypt issuers are ready for one. Apps get secrets from the cloud's store (Parameter Store on EKS, Key Vault on AKS) through external-secrets, which signs in with workload identity: no cloud credential in the cluster or in Git. Its custom resources are validated strictly against the add-ons' own CRDs |
+| [`modules/`](kubernetes/modules/) | The platform as modules a cluster picks from, each reconciled by Flux once only the modules it needs are ready, with options as Kustomize Components. [Envoy Gateway](https://gateway.envoyproxy.io/), [cert-manager](https://cert-manager.io/) and [external-secrets](https://external-secrets.io/) installed by Flux from their Helm charts (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer: HTTPS with a certificate cert-manager renews, HTTP redirected to it, and only namespaces that opt in can route through it. Certificates come from the cluster's own CA until there's a public hostname; Let's Encrypt issuers are ready for one. Apps get secrets from the cloud's store (Parameter Store on EKS, Key Vault on AKS) through external-secrets, which signs in with workload identity: no cloud credential in the cluster or in Git. Its custom resources are validated strictly against the add-ons' own CRDs |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-Flux reporting each release it applies on a cluster back to GitHub as a commit status; then
-admission policy.
+the apps' requirements on the modules, with the pieces an app adds (a route through the Gateway,
+a secret from the store) as Components; each module tested on kind with only what it needs;
+OpenBao and monitoring as modules; the development machine's shared services from Kintsugi; Flux
+reporting each release it applies on a cluster back to GitHub as a commit status; then admission
+policy.
 
 ---
 

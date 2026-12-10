@@ -35,7 +35,7 @@ run "names_bh_expects" {
   }
   assert {
     condition     = aws_eks_pod_identity_association.external_secrets[0].namespace == "external-secrets" && aws_eks_pod_identity_association.external_secrets[0].service_account == "external-secrets"
-    error_message = "the association must match external-secrets' service account in kubernetes/infrastructure"
+    error_message = "the association must match external-secrets' service account in kubernetes/modules"
   }
   assert {
     condition     = aws_ssm_parameter.podinfo_message[0].name == "infra-nexus-podinfo-message" && aws_ssm_parameter.podinfo_message[0].type == "SecureString"

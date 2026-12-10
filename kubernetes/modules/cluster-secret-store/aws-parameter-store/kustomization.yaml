@@ -1,0 +1,14 @@
+# Module cluster-secret-store, aws-parameter-store: the store external-secrets reads the
+# apps' secrets from is AWS Systems Manager Parameter Store (EKS). A cluster takes one of the three
+# (fake, aws-parameter-store, azure-key-vault); each is the ClusterSecretStore
+# named cluster-secrets, so an app's ExternalSecret is the same everywhere.
+# Needs the external-secrets module.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - cluster-secret-store.yaml

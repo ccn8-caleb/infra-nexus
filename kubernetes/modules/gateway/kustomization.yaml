@@ -1,0 +1,21 @@
+# Module gateway: the public Gateway, served by Envoy proxies behind a load
+# balancer, for the apps' HTTPRoutes. Needs the envoy-gateway module. On its
+# own it serves plain HTTP on port 80. Components a cluster adds
+# (components/):
+#   tls         HTTPS on port 443 with a certificate from the cluster's CA,
+#               and plain HTTP redirected to it. Needs the issuers module.
+#   cluster-ip  no load balancer, for a cluster without a cloud (kind).
+#   aws-nlb     a Network Load Balancer instead of a Classic one (EKS).
+# No namespace transformer: the GatewayClass is cluster-scoped, and
+# Kustomize doesn't know it, so each namespaced resource names its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - envoyproxy.yaml
+  - gatewayclass.yaml
+  - gateway.yaml

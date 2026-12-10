@@ -1,0 +1,17 @@
+# Module envoy-gateway: Envoy Gateway (gateway.envoyproxy.io), the Gateway
+# API implementation, whose controller runs Envoy proxies for each Gateway.
+# Installed by Flux from the project's Helm chart (release.yaml), which also
+# installs the Gateway API CRDs. Needs no other module. The public Gateway
+# itself is the gateway module, which needs this one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: envoy-gateway-system
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

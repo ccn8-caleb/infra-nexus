@@ -1,0 +1,15 @@
+# Component letsencrypt (module issuers): Let's Encrypt, for a Gateway with
+# a public hostname: staging to try it out (certificates nothing trusts,
+# generous rate limits), then production. Not used until the Gateway's
+# certificate is pointed at one. Only the clouds take it: creating one
+# registers an account with Let's Encrypt, which the kind cluster in CI
+# shouldn't do on every run.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - issuers.yaml

@@ -1,7 +1,7 @@
 # Every app, as the aks overlay (kubernetes/apps/aks) has them. wait: Ready
 # only once every Deployment has rolled out, so a failed rollout shows here.
-# After the infrastructure (infrastructure.yaml): the apps' HTTPRoutes need
-# the Gateway.
+# After the modules it needs (modules.yaml): the apps' HTTPRoutes need the
+# Gateway, and their ExternalSecrets the cluster's secret store.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -9,7 +9,8 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
-    - name: infra-configs
+    - name: gateway
+    - name: cluster-secret-store
   interval: 10m
   retryInterval: 1m
   timeout: 5m

@@ -1,0 +1,15 @@
+# Module cluster-secret-store, fake: the store external-secrets reads the
+# apps' secrets from is external-secrets' fake provider, for a cluster without a cloud
+# (kind), with the keys the clouds' stores hold. A cluster takes one of the three
+# (fake, aws-parameter-store, azure-key-vault); each is the ClusterSecretStore
+# named cluster-secrets, so an app's ExternalSecret is the same everywhere.
+# Needs the external-secrets module.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - cluster-secret-store.yaml

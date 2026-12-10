@@ -86,7 +86,7 @@ K8S_VERSION := 1.35.8
 # that cluster's overlay. CI installs the same CLI version.
 FLUX_VERSION := 2.10.1
 # Only the controllers the clusters use: sources, Kustomizations, and Helm
-# releases for the add-ons (kubernetes/infrastructure).
+# releases for the platform modules (kubernetes/modules).
 FLUX_COMPONENTS := source-controller,kustomize-controller,helm-controller
 FLUX_INSTALL := kubernetes/flux-system/gotk-components.yaml
 # The JSON schemas of Flux's custom resources, for kubeconform. Downloaded
@@ -125,11 +125,11 @@ $(FLUX_SCHEMAS):
 	echo "$$sum  $$tmp.tar.gz" | sha256sum --check --quiet; \
 	tar xzf $$tmp.tar.gz -C $$tmp; mv $$tmp $@
 
-# The Envoy Gateway chart Flux installs (kubernetes/infrastructure), read from
+# The Envoy Gateway chart Flux installs (kubernetes/modules), read from
 # its OCIRepository so there's one pin, fetched by that digest. Its CRDs
 # (Envoy Gateway's and the Gateway API's) are what bh k8s validate --crd
 # checks the Gateway API resources against: the CRDs the clusters run.
-EG_REPOSITORY := kubernetes/infrastructure/controllers/base/envoy-gateway/repository.yaml
+EG_REPOSITORY := kubernetes/modules/envoy-gateway/repository.yaml
 EG_CHART_URL := $(shell sed -n 's/^ *url: //p' $(EG_REPOSITORY))
 EG_CHART_DIGEST := $(shell sed -n 's/^ *digest: //p' $(EG_REPOSITORY))
 EG_CHART := .flux/envoy-gateway-$(subst sha256:,,$(EG_CHART_DIGEST))
@@ -145,7 +145,7 @@ $(EG_CHART):
 # instead: the version is the tag in cert-manager's OCIRepository, and the
 # file must match this checksum (from the release's asset list). Move the
 # checksum when moving the chart.
-CM_REPOSITORY := kubernetes/infrastructure/controllers/base/cert-manager/repository.yaml
+CM_REPOSITORY := kubernetes/modules/cert-manager/repository.yaml
 CM_VERSION := $(shell sed -n 's/^ *tag: //p' $(CM_REPOSITORY))
 CM_CRDS_SHA256 := 29810b2a84c8ee0731a79679ee1dfd7e93cd750eb0244542eec47fa8700f2749
 CM_CRDS := .flux/cert-manager-crds-$(CM_VERSION).yaml
@@ -163,7 +163,7 @@ $(CM_CRDS):
 # validate --crd skips what isn't a CRD), for the version in its
 # OCIRepository (the chart's tag is the version without the v), checked
 # against this checksum. Move the checksum when moving the chart.
-ESO_REPOSITORY := kubernetes/infrastructure/controllers/base/external-secrets/repository.yaml
+ESO_REPOSITORY := kubernetes/modules/external-secrets/repository.yaml
 ESO_VERSION := v$(shell sed -n 's/^ *tag: //p' $(ESO_REPOSITORY))
 ESO_CRDS_SHA256 := 34cf25e951da2aeefe465e6767036272a1db1f713b9be6a1b7bc811ae9a739c2
 ESO_CRDS := .flux/external-secrets-$(ESO_VERSION).yaml
@@ -174,20 +174,24 @@ $(ESO_CRDS):
 	echo "$(ESO_CRDS_SHA256)  $@.download" | sha256sum --check --quiet; \
 	mv $@.download $@
 
+# Each cluster's overlays of the modules it adds components to
+# (kubernetes/clusters/<cluster>/modules/<module>).
+CLUSTER_MODULES := $(wildcard kubernetes/clusters/*/modules)
+
 # No cluster needed: every image pinned by digest, and every app's, Flux's,
-# the infrastructure's and each cluster's rendered manifests and every test
-# valid against the Kubernetes API schemas, Flux's and the add-ons' CRDs (bh
-# k8s validate renders each Kustomize directory and runs kubeconform -strict
-# on it).
+# every module's and each cluster's rendered manifests and every test valid
+# against the Kubernetes API schemas, Flux's and the modules' CRDs (bh k8s
+# validate renders each Kustomize directory and runs kubeconform -strict on
+# it; a Component is checked in the overlays that use it).
 k8s-check: $(FLUX_SCHEMAS) $(EG_CHART) $(CM_CRDS) $(ESO_CRDS)
 	@$(RUN) --name 'image digests' -- \
-	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/infrastructure kubernetes/tests
+	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/modules kubernetes/tests
 	@$(RUN) --name 'manifests: apps, components, tests' -- \
 	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) \
 	  kubernetes/apps kubernetes/components kubernetes/tests
-	@$(RUN) --name 'manifests: infrastructure' -- \
+	@$(RUN) --name 'manifests: modules' -- \
 	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) \
-	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' kubernetes/infrastructure
+	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' kubernetes/modules $(CLUSTER_MODULES)
 	@# kubeconform has no schema for CustomResourceDefinition itself (its
 	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.
 	@# They're Flux's own, checked against the flux CLI by flux-check, and
@@ -269,8 +273,10 @@ kind-test: kind-up registry-up flux-version
 	@$(FLUX) resume kustomization apps -n flux-system --wait=false >/dev/null 2>&1 || true
 	@$(RUN) --name 'GitOps: reconcile flux-system' -- \
 	  $(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m || $(FLUX_DEBUG)
-	@set -e; for k in infra-controllers infra-configs apps; do \
-	  $(RUN) --name "GitOps: reconcile $$k" -- $(FLUX) reconcile kustomization $$k -n flux-system --timeout 5m \
+	@# Each module and the apps: Flux applies them in dependsOn order.
+	@set -e; for k in $$($(KUBECTL) -n flux-system get kustomizations -o jsonpath='{range .items[*]}{.metadata.name} {end}'); do \
+	  [ "$$k" = flux-system ] && continue; \
+	  $(RUN) --name "GitOps: $$k Ready" -- $(KUBECTL) -n flux-system wait kustomization/$$k --for=condition=Ready --timeout 10m \
 	  || $(FLUX_DEBUG); done
 	@set -e; for t in kubernetes/tests/*.yaml; do $(RUN) --name "GitOps: smoke test $$t" -- \
 	  $(BH) k8s job-run --timeout 3m $$t; done

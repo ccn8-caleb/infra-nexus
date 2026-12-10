@@ -80,17 +80,20 @@ say so before starting.
   follows the OCI artifact `make kind-test` pushes. A new cluster gets a `clusters/` directory
   as well as an overlay. Only the Flux controllers in use are installed (`FLUX_COMPONENTS`).
 - `FLUX_VERSION` in the Makefile and in CI move together, with `make flux-components` after.
-- Add-ons (Helm charts) go in `kubernetes/infrastructure/controllers/` as a `HelmRelease` with an
-  `OCIRepository` pinned by digest, images pinned in the values and `crds: CreateReplace`; their
-  configuration in `infrastructure/configs/`. Flux applies controllers, then configs, then apps
-  (`clusters/<cluster>/infrastructure.yaml`). Custom resources are validated against the chart's
+- Platform pieces are modules in `kubernetes/modules/<module>/`: a Helm chart as a `HelmRelease`
+  with an `OCIRepository` pinned by digest, images pinned in the values and `crds: CreateReplace`;
+  what uses its CRDs in a module of its own that needs it. Each module is one Flux `Kustomization`
+  in `clusters/<cluster>/modules.yaml`, with `dependsOn` naming only what it really needs. Options
+  that add to a module are Kustomize Components in `modules/<module>/components/`, chosen in the
+  cluster's overlay (`clusters/<cluster>/modules/<module>/`); options that replace each other are
+  directories of their own. Custom resources are validated against the chart's
   CRDs in `make k8s-check` (`bh k8s validate --crd`), never with `--ignore-missing-schemas`:
   from the chart by its digest, or, when the chart templates them, the release's CRD file checked
   against a checksum in the Makefile.
 - Nothing in kind's overlays contacts an outside service on its own (Let's Encrypt issuers are
   cloud-only): CI creates them on every run.
 - Per-environment values (region, vault URL, client IDs) never go in Git: the clouds'
-  infrastructure takes them as `${NAME}` from the `cluster-settings` ConfigMap (Flux
+  modules take them as `${NAME}` from the `cluster-settings` ConfigMap (Flux
   `postBuild.substituteFrom`), which the environment's Terraform outputs as
   `flux_cluster_settings`. Not in `apps/`: kind-test applies the overlays with kubectl, which
   doesn't substitute.

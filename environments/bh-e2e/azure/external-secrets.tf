@@ -1,4 +1,4 @@
-# What external-secrets on AKS (kubernetes/infrastructure) reads secrets
+# What external-secrets on AKS (kubernetes/modules) reads secrets
 # with: a managed identity its service account signs in as through workload
 # identity, so the cluster holds no Azure secrets, and the secret the
 # reference app uses, in a Key Vault. Only with AKS.
@@ -13,7 +13,7 @@ resource "azurerm_user_assigned_identity" "external_secrets" {
 
 # Trusts tokens the cluster issues for one service account: the one the
 # external-secrets chart creates, in its namespace
-# (kubernetes/infrastructure/controllers/base/external-secrets).
+# (kubernetes/modules/external-secrets).
 resource "azurerm_federated_identity_credential" "external_secrets" {
   count                     = var.enable_aks ? 1 : 0
   name                      = "aks-external-secrets"

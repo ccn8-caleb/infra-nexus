@@ -1,0 +1,19 @@
+# Module external-secrets: external-secrets (external-secrets.io) copies
+# secrets from a secret store into Kubernetes Secrets, signing in with the
+# cluster's workload identity, so no cloud credential is stored in the
+# cluster or in Git. Installed by Flux from the project's Helm chart
+# (release.yaml). Needs no other module. The store it reads from is the
+# cluster-secret-store module, which needs this one. On AKS, the
+# azure-workload-identity component signs it in with a managed identity.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: external-secrets
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

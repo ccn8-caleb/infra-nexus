@@ -1,0 +1,14 @@
+# Component aws-nlb (module gateway): on EKS, a Network Load Balancer (layer
+# 4, passing TLS through to Envoy) instead of the Classic Load Balancer the
+# cloud provider makes by default.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: EnvoyProxy
+      name: public
+    patch: |
+      - op: add
+        path: /spec/provider/kubernetes/envoyService/annotations
+        value:
+          service.beta.kubernetes.io/aws-load-balancer-type: nlb
