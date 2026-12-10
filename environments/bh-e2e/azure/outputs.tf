@@ -30,3 +30,11 @@ output "aks_cluster" {
   description = "AKS cluster (CONTAINER_CLUSTER for the k8s target), or null when disabled."
   value       = var.enable_aks ? azurerm_kubernetes_cluster.this[0].name : null
 }
+
+output "flux_cluster_settings" {
+  description = "What Flux substitutes into the AKS cluster's infrastructure (kubernetes/clusters/aks): the cluster-settings ConfigMap's data, created once at bootstrap. Null without AKS."
+  value = var.enable_aks ? {
+    KEY_VAULT_URL              = azurerm_key_vault.this[0].vault_uri
+    EXTERNAL_SECRETS_CLIENT_ID = azurerm_user_assigned_identity.external_secrets[0].client_id
+  } : null
+}

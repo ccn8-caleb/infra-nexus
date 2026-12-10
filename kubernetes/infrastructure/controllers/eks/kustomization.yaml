@@ -1,7 +1,11 @@
 # The eks cluster's controllers: what infrastructure/configs/eks needs installed
 # first. Flux applies this (clusters/eks/infrastructure.yaml).
+# external-secrets needs nothing more here: EKS Pod Identity gives its
+# service account an IAM role from outside the cluster
+# (environments/bh-e2e/aws's association).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../base/envoy-gateway
   - ../base/cert-manager
+  - ../base/external-secrets

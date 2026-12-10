@@ -100,19 +100,23 @@ resource "azurerm_role_assignment" "contributor" {
   principal_id         = azuread_service_principal.e2e.object_id
 }
 
-# The roles environments/bh-e2e/azure assigns: AcrPull for the apps and AKS nodes, and
-# cluster admin on AKS for whoever runs the tests.
+# The roles environments/bh-e2e/azure assigns: AcrPull for the apps and AKS nodes,
+# cluster admin on AKS for whoever runs the tests, and on its Key Vault, read
+# for external-secrets and write for whoever runs terraform (the app's secret).
 data "azurerm_role_definition" "assignable" {
-  for_each = toset(["AcrPull", "Azure Kubernetes Service RBAC Cluster Admin"])
-  name     = each.value
-  scope    = data.azurerm_subscription.current.id
+  for_each = toset([
+    "AcrPull", "Azure Kubernetes Service RBAC Cluster Admin",
+    "Key Vault Secrets User", "Key Vault Secrets Officer",
+  ])
+  name  = each.value
+  scope = data.azurerm_subscription.current.id
 }
 
 locals {
   assignable = join(", ", [for r in data.azurerm_role_definition.assignable : r.role_definition_id])
 }
 
-# Assigning roles, limited by a condition to exactly those two roles, so
+# Assigning roles, limited by a condition to exactly those roles, so
 # the identity can't grant itself or anyone else anything more.
 resource "azurerm_role_assignment" "assign_limited" {
   scope                = data.azurerm_subscription.current.id

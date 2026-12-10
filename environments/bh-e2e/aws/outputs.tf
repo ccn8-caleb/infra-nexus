@@ -40,3 +40,8 @@ output "ecs_task_family" {
   description = "Task definition family bh registers revisions of; build-helpers' make testenv-aws-down deletes them all after destroying."
   value       = var.enable_ecs ? module.ecs[0].family : null
 }
+
+output "flux_cluster_settings" {
+  description = "What Flux substitutes into the EKS cluster's infrastructure (kubernetes/clusters/eks): the cluster-settings ConfigMap's data, created once at bootstrap. Null without EKS."
+  value       = var.enable_eks ? { AWS_REGION = var.region } : null
+}

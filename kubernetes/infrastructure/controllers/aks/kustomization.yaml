@@ -1,7 +1,28 @@
-# The aks cluster's controllers: what infrastructure/configs/aks needs installed
-# first. Flux applies this (clusters/aks/infrastructure.yaml).
+# The aks cluster's controllers: what infrastructure/configs/aks needs
+# installed first. Flux applies this (clusters/aks/infrastructure.yaml),
+# substituting ${EXTERNAL_SECRETS_CLIENT_ID} from the cluster-settings
+# ConfigMap.
+#
+# Workload identity for external-secrets: the service account names the
+# managed identity it signs in as (environments/bh-e2e/azure's
+# external-secrets identity), and the pod label has AKS's webhook give the
+# pod a token for it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../base/envoy-gateway
   - ../base/cert-manager
+  - ../base/external-secrets
+patches:
+  - target:
+      kind: HelmRelease
+      name: external-secrets
+    patch: |
+      - op: add
+        path: /spec/values/serviceAccount/annotations
+        value:
+          azure.workload.identity/client-id: ${EXTERNAL_SECRETS_CLIENT_ID}
+      - op: add
+        path: /spec/values/podLabels
+        value:
+          azure.workload.identity/use: "true"

@@ -137,8 +137,26 @@ data "aws_iam_policy_document" "e2e" {
       "iam:UpdateAssumeRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy",
       "iam:ListAttachedRolePolicies", "iam:ListRolePolicies", "iam:ListInstanceProfilesForRole",
       "iam:PassRole",
+      # Inline policies on its own roles: external-secrets' read-only one.
+      "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
     ]
     resources = ["arn:aws:iam::${local.account}:role/${var.name}-*"]
+  }
+  # The parameters external-secrets reads on EKS (named infra-nexus-*):
+  # what Terraform calls to create, read, tag and delete one.
+  # DescribeParameters can't be scoped to a parameter.
+  statement {
+    sid = "Parameters"
+    actions = [
+      "ssm:PutParameter", "ssm:GetParameter", "ssm:DeleteParameter",
+      "ssm:AddTagsToResource", "ssm:RemoveTagsFromResource", "ssm:ListTagsForResource",
+    ]
+    resources = ["arn:aws:ssm:*:${local.account}:parameter/infra-nexus-*"]
+  }
+  statement {
+    sid       = "DescribeParameters"
+    actions   = ["ssm:DescribeParameters"]
+    resources = ["*"]
   }
   statement {
     sid       = "ServiceLinkedRoles"

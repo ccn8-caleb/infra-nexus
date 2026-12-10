@@ -1,0 +1,41 @@
+# external-secrets, from the chart in repository.yaml.
+#
+# CRDs: this chart renders its CRDs as templates (installCRDs), so Helm
+# upgrades them with the release.
+#
+# The service account is named here because the clouds' identities trust it
+# by name: environments/bh-e2e/aws's Pod Identity association and
+# environments/bh-e2e/azure's federated credential, both for
+# external-secrets/external-secrets. On AKS the cluster's overlay adds what
+# workload identity needs.
+#
+# One image for the controller, the webhook and the certificate controller,
+# pinned by digest (the chart puts the tag value after the repository).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: external-secrets
+spec:
+  interval: 1h
+  releaseName: external-secrets
+  chartRef:
+    kind: OCIRepository
+    name: external-secrets
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    installCRDs: true
+    serviceAccount:
+      name: external-secrets
+    image:
+      tag: v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
+    webhook:
+      image:
+        tag: v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
+    certController:
+      image:
+        tag: v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31

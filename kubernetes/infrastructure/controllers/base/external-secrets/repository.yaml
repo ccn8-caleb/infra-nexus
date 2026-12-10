@@ -1,0 +1,19 @@
+# The external-secrets Helm chart, 2.15.0 (external-secrets v2.15.0), pinned
+# by digest: the digest wins over the tag, so a tag moved upstream can't
+# change what's installed. The tag says which version the digest is; make
+# k8s-check reads it to fetch the same version's CRDs. The chart artifact
+# also holds a provenance file, so the layer to use is selected by its
+# media type.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: external-secrets
+spec:
+  interval: 12h
+  url: oci://ghcr.io/external-secrets/charts/external-secrets
+  ref:
+    tag: 2.15.0
+    digest: sha256:839666a0c7dd395b4c6bdc616e31b3a839407afbedf33620696578ab6f2268cb
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

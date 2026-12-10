@@ -8,6 +8,7 @@ kind: Kustomization
 resources:
   - ../base/issuers/private-ca
   - ../base/gateway
+  - cluster-secret-store.yaml
 patches:
   - target:
       kind: EnvoyProxy
