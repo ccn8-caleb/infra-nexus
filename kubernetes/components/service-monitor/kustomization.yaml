@@ -1,0 +1,83 @@
+# Component service-monitor: has Prometheus scrape an app's metrics. Adds a
+# ServiceMonitor for the app's Service: /metrics on its port named http,
+# every 30 seconds. The app's pods then show on the infra-nexus apps
+# dashboard with their request rate and latency, if they publish the usual
+# http_request_duration_seconds histogram.
+#
+# For one app's overlay (kubernetes/apps/<cluster>/<app>), whose Namespace
+# and Service it reads: the ServiceMonitor selects the Service by its
+# app.kubernetes.io/name label, and scrapes its port named http. A Service
+# without one fails the build, so make k8s-check catches it.
+#
+# Needs the monitoring module (its CRDs, and the Prometheus that reads
+# ServiceMonitors): list monitoring in the app's dependsOn
+# (kubernetes/clusters/<cluster>/apps.yaml).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - servicemonitor.yaml
+replacements:
+  # The app's labels (from its Namespace, which its base labels), as the
+  # base's own resources have them.
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/name]
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/name]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/part-of]
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/part-of]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[kintsugi.tier]
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - metadata.labels.[kintsugi.tier]
+        options:
+          create: true
+  # The Service: its app.kubernetes.io/name label, to select it by, and its
+  # port named http.
+  - source:
+      kind: Service
+      fieldPath: metadata.labels.[app.kubernetes.io/name]
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - spec.selector.matchLabels.[app.kubernetes.io/name]
+  - source:
+      kind: Service
+      fieldPath: spec.ports.[name=http].name
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - spec.endpoints.0.port
+  - source:
+      kind: Service
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ServiceMonitor
+          name: app
+        fieldPaths:
+          - metadata.name

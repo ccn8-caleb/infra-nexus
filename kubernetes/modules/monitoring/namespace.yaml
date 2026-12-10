@@ -1,0 +1,24 @@
+# Prometheus, Grafana, the operator and kube-state-metrics run here, as
+# numeric non-root users with no capabilities, so the restricted Pod
+# Security Standard is enforced, as for the apps.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# node-exporter alone, in a namespace of its own: it reads each node's
+# /proc, /sys and root filesystem (read-only), and uses the node's network
+# and process namespaces, which only the privileged level allows. Keeping
+# it apart keeps the rest of monitoring restricted. The audit log still
+# records what it does beyond restricted.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring-node-exporter
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: restricted

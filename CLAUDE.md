@@ -41,6 +41,9 @@ say so before starting.
   installs Flux, applies `kubernetes/clusters/kind`, waits for Flux and runs the smoke tests
   again. `make kind-down` deletes the cluster and the registry. They use `.kind/kubeconfig` only,
   never `~/.kube/config`. Needs Docker, kind and flux; CI runs it.
+- `make dashboards`: writes the Grafana dashboards' JSON from their Go (`tools/dashgen`, a Go
+  module of its own); `make check` runs its tests (`dashboards-check`), which fail when the
+  committed JSON is stale. Never edit the JSON by hand.
 - `make kind-module-test MODULE=<module>`: a new kind cluster with only that module and the
   modules its `dependsOn` names (followed through); each must get Ready. `MODULE=none`: every
   app's base with no module. CI runs one job per module (`make kind-module-list`). A module
@@ -66,9 +69,10 @@ say so before starting.
 - Each app's base, `kubernetes/apps/base/<name>/` with namespace `<name>`, is the app alone and
   needs nothing from the platform. Its overlay per cluster, `kubernetes/apps/<cluster>/<name>/`,
   adds Components from `kubernetes/components/` (`gateway-route`, `store-secret`,
-  `managed-cluster`); `kubernetes/apps/<cluster>/` lists every app's overlay. Each app is one Flux
-  `Kustomization` in `clusters/<cluster>/apps.yaml`, labelled `infra-nexus/layer: app`, with
-  `dependsOn` naming the modules its components need: its requirements. Components take no
+  `service-monitor`, `managed-cluster`); `kubernetes/apps/<cluster>/` lists every app's
+  overlay. Each app is one Flux `Kustomization` in `clusters/<cluster>/apps.yaml`, labelled
+  `infra-nexus/layer: app`, with `dependsOn` naming the modules its components need: its
+  requirements. Components take no
   `${...}` variables (kind-test applies the overlays with kubectl): they read the app from its
   overlay with Kustomize `replacements`. The Makefile rolls out every `apps/*/kustomization.yaml`
   on kind, `apps/kind` last.
@@ -113,7 +117,8 @@ say so before starting.
 
 ## What goes here
 
-- Terraform and Kubernetes configuration, with their tests and READMEs. No scripts that deploy,
+- Terraform and Kubernetes configuration, with their tests and READMEs, and the Go that
+  generates configuration (`tools/dashgen`: the Grafana dashboards). No scripts that deploy,
   release, tag or clean up: put those in build-helpers. The workflows only call `bh`.
 - One version for the whole repository ([decision 003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md)):
   callers pin a release tag (`?ref=v<version>`). See Releases below.

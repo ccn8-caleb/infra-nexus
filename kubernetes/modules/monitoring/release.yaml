@@ -1,0 +1,133 @@
+# kube-prometheus-stack, from the chart in repository.yaml: the Prometheus
+# Operator, one Prometheus, Grafana, kube-state-metrics (the Kubernetes
+# objects' state) and node-exporter (each node's).
+#
+# CRDs: the chart's CRDs (the Prometheus Operator's) are installed and
+# replaced on upgrade (CreateReplace), so they move with the chart.
+#
+# Prometheus scrapes every ServiceMonitor, PodMonitor and rule in the
+# cluster, not only the chart's own: an app asks to be scraped with the
+# service-monitor component. It keeps 7 days, at most 1.5 GB, on a volume of
+# its own. Not scraped: the control plane's controller manager, scheduler,
+# etcd and kube-proxy, which EKS and AKS don't expose and kind binds to the
+# node's loopback; their rules are off with them. No Alertmanager: alerts
+# show in Prometheus, sent nowhere (Watchdog always fires: it's the rule
+# that proves alerting works).
+#
+# Grafana: the admin password is random, made by the chart once and kept in
+# the monitoring-grafana Secret, so who can read it is Kubernetes RBAC.
+# Dashboards come from ConfigMaps labelled grafana_dashboard: "1" (the
+# chart's own, and this module's in dashboards/), in the folder their
+# grafana_folder annotation names. Reached with kubectl port-forward.
+#
+# Without the operator's admission webhook (it validates rules as they're
+# applied): make k8s-check validates the ServiceMonitors and rules in Git
+# against the CRDs instead, and it saves a certificate job and its image.
+#
+# Every image pinned by digest (sha or digest, as each chart names it).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 1h
+  releaseName: monitoring
+  chartRef:
+    kind: OCIRepository
+    name: kube-prometheus-stack
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: monitoring
+    alertmanager:
+      enabled: false
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    defaultRules:
+      rules:
+        etcd: false
+        kubeControllerManager: false
+        kubeProxy: false
+        kubeSchedulerAlerting: false
+        kubeSchedulerRecording: false
+      # It fires for as long as there's no Alertmanager, which is always.
+      disabled:
+        PrometheusNotConnectedToAlertmanagers: true
+    prometheusOperator:
+      admissionWebhooks:
+        enabled: false
+      tls:
+        enabled: false
+      image:
+        sha: 7986c2afa118c9dea07d01c5e1a29555824582e92f6ee8607591d1a7178acf29
+      prometheusConfigReloader:
+        image:
+          sha: cc74ddedad4ab1c49446971f6d51302ad4303d8660a2018af925c7f62c114304
+    prometheus:
+      prometheusSpec:
+        image:
+          sha: 9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba
+        retention: 7d
+        retentionSize: 1500MB
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        probeSelectorNilUsesHelmValues: false
+        scrapeConfigSelectorNilUsesHelmValues: false
+        resources:
+          requests:
+            cpu: 100m
+            memory: 400Mi
+          limits:
+            memory: 1Gi
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 2Gi
+    kube-state-metrics:
+      # Namespaces' kintsugi.tier label, as kube_namespace_labels'
+      # label_kintsugi_tier: the apps dashboard finds the apps by it.
+      metricLabelsAllowlist:
+        - namespaces=[kintsugi.tier]
+      image:
+        sha: f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
+    prometheus-node-exporter:
+      namespaceOverride: monitoring-node-exporter
+      image:
+        digest: sha256:dbc46b5381ae47c5634a6ad16d7b4862191979b0ba4f4cfbdee85e5aa2fcd1e3
+    grafana:
+      adminPassword: ""
+      testFramework:
+        enabled: false
+      image:
+        sha: c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c
+      grafana.ini:
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+          check_for_plugin_updates: false
+        news:
+          news_feed_enabled: false
+      sidecar:
+        image:
+          sha: 52d311dcedd587421a236c4d6c621f05614c40a51386e955e0699dca97ec0880
+        dashboards:
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true

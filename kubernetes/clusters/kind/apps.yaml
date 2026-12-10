@@ -5,7 +5,7 @@
 # Labelled infra-nexus/layer: app, which make kind-test uses to find them.
 #
 # podinfo: gateway-route needs the gateway, store-secret the
-# cluster-secret-store.
+# cluster-secret-store, service-monitor monitoring.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -17,6 +17,7 @@ spec:
   dependsOn:
     - name: gateway
     - name: cluster-secret-store
+    - name: monitoring
   interval: 10m
   retryInterval: 1m
   timeout: 5m
