@@ -103,7 +103,7 @@ flux-check: flux-version
 # checksum matches, so an interrupted download is retried next time.
 $(FLUX_SCHEMAS):
 	@set -e; base=https://github.com/fluxcd/flux2/releases/download/v$(FLUX_VERSION); \
-	tmp=$$(mktemp -d .flux/schemas.XXXXXX); \
+	mkdir -p .flux; tmp=$$(mktemp -d .flux/schemas.XXXXXX); \
 	curl -fsSL -o $$tmp.tar.gz $$base/crd-schemas.tar.gz; \
 	sum=$$(curl -fsSL $$base/flux_$(FLUX_VERSION)_checksums.txt | sed -n 's/  crd-schemas.tar.gz$$//p'); \
 	echo "$$sum  $$tmp.tar.gz" | sha256sum --check --quiet; \
