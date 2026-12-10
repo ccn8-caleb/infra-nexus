@@ -1,0 +1,62 @@
+# Smoke test for the monitoring module and podinfo's ServiceMonitor
+# (components/service-monitor), run by make kind-test after the rollout:
+# Prometheus has found podinfo's metrics endpoint and scrapes it: every
+# target up, and scraped in the last 45 seconds (a target that's gone keeps
+# answering queries with its last sample for up to 5 minutes). Asks
+# Prometheus's API from the monitoring namespace, retrying for two minutes:
+# Prometheus picks up a new ServiceMonitor within a minute, then scrapes it
+# every 30 seconds. Not part of the app: it's never applied outside the
+# test cluster.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: podinfo-metrics-smoke
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: infra-nexus
+    kintsugi.tier: app
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 170
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              q='http://monitoring-prometheus.monitoring.svc:9090/api/v1/query'
+              sel='{namespace="podinfo", job="podinfo"}'
+              for i in $(seq 24); do
+                up=$(curl -fsS -G "$q" --data-urlencode \
+                  "query=up$sel and timestamp(up$sel) > time() - 45")
+                # At least one target, and none down.
+                if echo "$up" | grep -q '"1"\]' && ! echo "$up" | grep -q '"0"\]'; then
+                  echo "podinfo scraped: $up"
+                  exit 0
+                fi
+                sleep 5
+              done
+              echo "podinfo not scraped: $up"
+              exit 1
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

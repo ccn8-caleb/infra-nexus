@@ -28,9 +28,9 @@ export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE ?= true
 # Every module directory: each has a README its reference is generated into.
 MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
-.PHONY: check fmt validate test coverage docs docs-check k8s-check flux-version flux-check flux-components registry-up kind-up kind-test kind-down kind-module-list kind-module-test kind-module-down
+.PHONY: check fmt validate test coverage docs docs-check k8s-check flux-version flux-check flux-components registry-up kind-up kind-test kind-down kind-module-list kind-module-test kind-module-down dashboards dashboards-check
 
-check: fmt docs-check validate test coverage k8s-check flux-check
+check: fmt docs-check validate test coverage k8s-check flux-check dashboards-check
 
 # Writes each module's reference (requirements, resources, inputs, outputs) into
 # its README, between the BEGIN_TF_DOCS and END_TF_DOCS markers.
@@ -43,6 +43,17 @@ docs-check:
 	@set -e; for m in $(MODULES); do \
 	  $(TERRAFORM_DOCS) -c $(CURDIR)/.terraform-docs.yml --output-check $$m \
 	  || { echo "$${m}README.md is out of date: run make docs"; exit 1; }; done
+
+# The Grafana dashboards are Go (tools/dashgen, with the Grafana Foundation
+# SDK); their JSON, which the monitoring module loads, is written from it.
+# Run after changing a dashboard, and commit the result.
+dashboards:
+	@cd tools/dashgen && go run . -root $(CURDIR)
+
+# go test in tools/dashgen: fails when the committed JSON isn't what the Go
+# makes, and on panels that overlap or have no query.
+dashboards-check:
+	@$(RUN) --name 'dashboards' -- sh -c 'cd tools/dashgen && go vet ./... && go test ./...'
 
 fmt:
 	@set -e; for d in $(CHECKED); do $(BH) terraform fmt-check $$d; done
@@ -174,6 +185,20 @@ $(ESO_CRDS):
 	echo "$(ESO_CRDS_SHA256)  $@.download" | sha256sum --check --quiet; \
 	mv $@.download $@
 
+# The kube-prometheus-stack chart (the monitoring module), likewise fetched
+# by the digest in its OCIRepository: its CRDs (the Prometheus Operator's)
+# are what the ServiceMonitors are checked against.
+KPS_REPOSITORY := kubernetes/modules/monitoring/repository.yaml
+KPS_CHART_URL := $(shell sed -n 's/^ *url: //p' $(KPS_REPOSITORY))
+KPS_CHART_DIGEST := $(shell sed -n 's/^ *digest: //p' $(KPS_REPOSITORY))
+KPS_CHART := .flux/kube-prometheus-stack-$(subst sha256:,,$(KPS_CHART_DIGEST))
+KPS_CRDS := $(KPS_CHART)/kube-prometheus-stack/charts/crds/crds
+
+$(KPS_CHART):
+	@set -e; mkdir -p .flux; tmp=$$(mktemp -d .flux/kube-prometheus-stack.XXXXXX); \
+	$(FLUX) pull artifact $(KPS_CHART_URL)@$(KPS_CHART_DIGEST) --output $$tmp >/dev/null; \
+	mv $$tmp $@
+
 # Each cluster's overlays of the modules it adds components to
 # (kubernetes/clusters/<cluster>/modules/<module>).
 CLUSTER_MODULES := $(wildcard kubernetes/clusters/*/modules)
@@ -183,14 +208,14 @@ CLUSTER_MODULES := $(wildcard kubernetes/clusters/*/modules)
 # against the Kubernetes API schemas, Flux's and the modules' CRDs (bh k8s
 # validate renders each Kustomize directory and runs kubeconform -strict on
 # it; a Component is checked in the overlays that use it).
-k8s-check: $(FLUX_SCHEMAS) $(EG_CHART) $(CM_CRDS) $(ESO_CRDS)
+k8s-check: $(FLUX_SCHEMAS) $(EG_CHART) $(CM_CRDS) $(ESO_CRDS) $(KPS_CHART)
 	@$(RUN) --name 'image digests' -- \
 	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/modules kubernetes/tests
 	@$(RUN) --name 'manifests: apps, components, tests' -- \
-	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) --crd $(KPS_CRDS) \
 	  kubernetes/apps kubernetes/components kubernetes/tests
 	@$(RUN) --name 'manifests: modules' -- \
-	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) --crd $(ESO_CRDS) --crd $(KPS_CRDS) \
 	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' kubernetes/modules $(CLUSTER_MODULES)
 	@# kubeconform has no schema for CustomResourceDefinition itself (its
 	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.

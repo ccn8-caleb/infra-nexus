@@ -1,0 +1,15 @@
+# Prometheus scrapes the app's metrics, /metrics on its Service's port named
+# http, every 30 seconds. The name, the Service's labels and the port are
+# filled in from the app (kustomization.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: app
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: app
+  endpoints:
+    - port: app
+      path: /metrics
+      interval: 30s

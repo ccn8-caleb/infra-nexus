@@ -75,6 +75,39 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: monitoring
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  # Its CRDs and seven images take longer than the other modules.
+  timeout: 10m
+  path: ./kubernetes/modules/monitoring
+  prune: true
+  # Ready once the chart has installed and Prometheus is up. The operator
+  # makes Prometheus's pods, so Helm doesn't wait for them, and Flux only
+  # knows Prometheus is up from its Available condition. (healthChecks
+  # instead of wait, which would ignore them.)
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: kube-prometheus-stack
+      namespace: monitoring
+    - apiVersion: monitoring.coreos.com/v1
+      kind: Prometheus
+      name: monitoring-prometheus
+      namespace: monitoring
+  healthCheckExprs:
+    - apiVersion: monitoring.coreos.com/v1
+      kind: Prometheus
+      current: status.conditions.exists(c, c.type == 'Available' && c.status == 'True')
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: issuers
   namespace: flux-system
 spec:
