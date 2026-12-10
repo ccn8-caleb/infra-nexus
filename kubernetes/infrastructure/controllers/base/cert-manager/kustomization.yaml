@@ -1,0 +1,16 @@
+# cert-manager (cert-manager.io): issues and renews TLS certificates, here
+# the public Gateway's. Installed by Flux from the project's Helm chart
+# (release.yaml), CRDs included. The issuers and the Gateway's certificate
+# are in infrastructure/configs, which Flux applies once this is ready.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cert-manager
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

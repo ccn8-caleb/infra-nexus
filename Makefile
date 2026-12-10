@@ -140,19 +140,37 @@ $(EG_CHART):
 	$(FLUX) pull artifact $(EG_CHART_URL)@$(EG_CHART_DIGEST) --output $$tmp >/dev/null; \
 	mv $$tmp $@
 
+# cert-manager's CRDs, for the same check. Its chart renders them as
+# templates, so they come from the release's plain cert-manager.crds.yaml
+# instead: the version is the tag in cert-manager's OCIRepository, and the
+# file must match this checksum (from the release's asset list). Move the
+# checksum when moving the chart.
+CM_REPOSITORY := kubernetes/infrastructure/controllers/base/cert-manager/repository.yaml
+CM_VERSION := $(shell sed -n 's/^ *tag: //p' $(CM_REPOSITORY))
+CM_CRDS_SHA256 := 29810b2a84c8ee0731a79679ee1dfd7e93cd750eb0244542eec47fa8700f2749
+CM_CRDS := .flux/cert-manager-crds-$(CM_VERSION).yaml
+
+# Downloaded beside the target, renamed into place only once the checksum
+# matches.
+$(CM_CRDS):
+	@set -e; mkdir -p .flux; \
+	curl -fsSL -o $@.download https://github.com/cert-manager/cert-manager/releases/download/$(CM_VERSION)/cert-manager.crds.yaml; \
+	echo "$(CM_CRDS_SHA256)  $@.download" | sha256sum --check --quiet; \
+	mv $@.download $@
+
 # No cluster needed: every image pinned by digest, and every app's, Flux's,
 # the infrastructure's and each cluster's rendered manifests and every test
 # valid against the Kubernetes API schemas, Flux's and the add-ons' CRDs (bh
 # k8s validate renders each Kustomize directory and runs kubeconform -strict
 # on it).
-k8s-check: $(FLUX_SCHEMAS) $(EG_CHART)
+k8s-check: $(FLUX_SCHEMAS) $(EG_CHART) $(CM_CRDS)
 	@$(RUN) --name 'image digests' -- \
 	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/infrastructure kubernetes/tests
 	@$(RUN) --name 'manifests: apps, components, tests' -- \
-	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) \
 	  kubernetes/apps kubernetes/components kubernetes/tests
 	@$(RUN) --name 'manifests: infrastructure' -- \
-	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) --crd $(CM_CRDS) \
 	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' kubernetes/infrastructure
 	@# kubeconform has no schema for CustomResourceDefinition itself (its
 	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.
@@ -197,9 +215,9 @@ registry-up: kind-up
 
 # Two parts. First GitOps: this working tree (kubernetes/ only) is pushed to
 # the registry, Flux is installed and pointed at it (kubernetes/clusters/kind),
-# Flux installs the infrastructure (Envoy Gateway, the Gateway) and rolls the
-# apps out, and every smoke test in kubernetes/tests runs (Jobs that must
-# complete). So the test shows Flux creating the cluster's contents from the
+# Flux installs the infrastructure (Envoy Gateway, cert-manager, the Gateway
+# and its certificate) and rolls the apps out, and every smoke test in
+# kubernetes/tests runs (Jobs that must complete). So the test shows Flux creating the cluster's contents from the
 # change being made.
 #
 # Then the overlays, with Flux's apps Kustomization suspended: for each one,

@@ -1,0 +1,23 @@
+# The Gateway's certificate, issued and renewed by cert-manager into the
+# Secret its HTTPS listener uses. From the cluster's private CA
+# (../issuers/private-ca), for the proxies' in-cluster Service name, which is
+# what the smoke test checks. For a public hostname, a cluster's overlay
+# patches in the hostname and a Let's Encrypt issuer (../issuers/letsencrypt).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: public-gateway
+  namespace: envoy-gateway-system
+spec:
+  secretName: public-gateway-tls
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: infra-nexus-ca
+  dnsNames:
+    - public-gateway.envoy-gateway-system.svc.cluster.local
+    - public-gateway.envoy-gateway-system.svc
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

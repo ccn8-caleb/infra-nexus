@@ -1,7 +1,8 @@
-# The public Gateway every cluster has: one HTTP listener on port 80, served
-# by Envoy proxies behind a public load balancer, for the apps' HTTPRoutes.
-# Needs Envoy Gateway and the Gateway API CRDs first
-# (infrastructure/controllers). No namespace transformer: the GatewayClass
+# The public Gateway every cluster has: HTTPS on port 443 and a redirect to
+# it on port 80, served by Envoy proxies behind a public load balancer, for
+# the apps' HTTPRoutes, with a certificate from cert-manager. Needs Envoy
+# Gateway, cert-manager and their CRDs first (infrastructure/controllers),
+# and an issuer (../issuers). No namespace transformer: the GatewayClass
 # is cluster-scoped, and Kustomize doesn't know it, so each namespaced
 # resource names its own.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -15,3 +16,5 @@ resources:
   - envoyproxy.yaml
   - gatewayclass.yaml
   - gateway.yaml
+  - certificate.yaml
+  - redirect.yaml

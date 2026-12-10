@@ -115,11 +115,11 @@ from the commit under test. Details: [kubernetes/README.md](kubernetes/README.md
 
 | Infrastructure | What it shows |
 | --- | --- |
-| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/) installed by Flux from its Helm chart (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer, which only namespaces that opt in can route through. Its custom resources are validated strictly against the chart's own CRDs |
+| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/) and [cert-manager](https://cert-manager.io/) installed by Flux from their Helm charts (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer: HTTPS with a certificate cert-manager renews, HTTP redirected to it, and only namespaces that opt in can route through it. Certificates come from the cluster's own CA until there's a public hostname; Let's Encrypt issuers are ready for one. Its custom resources are validated strictly against the add-ons' own CRDs |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-the rest of the cluster add-ons installed by Flux (cert-manager and HTTPS on the Gateway,
-external-secrets on workload identity); Flux reporting each release it applies on a
+the rest of the cluster add-ons installed by Flux (external-secrets on workload identity);
+Flux reporting each release it applies on a
 cluster back to GitHub as a commit status; then admission policy.
 
 ---

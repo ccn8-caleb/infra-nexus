@@ -1,0 +1,11 @@
+# cert-manager's controller, webhook and CA injector run here, as a numeric
+# non-root user with no capabilities, so the restricted Pod Security
+# Standard is enforced. The private CA's key is in a Secret here too.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
