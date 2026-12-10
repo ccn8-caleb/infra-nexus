@@ -3,19 +3,22 @@
 # make check needs terraform, kubectl, bh (go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest),
 # terraform-docs (go install github.com/terraform-docs/terraform-docs@v0.25.1) and
 # kubeconform (go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0).
+# Both need the flux CLI at FLUX_VERSION (https://github.com/fluxcd/flux2/releases).
 # make kind-test also needs Docker and kind (go install sigs.k8s.io/kind@v0.33.0).
 
 BH ?= bh
 TERRAFORM_DOCS ?= terraform-docs
 KUBECTL ?= kubectl
 KIND ?= kind
+FLUX ?= flux
+DOCKER ?= docker
 CHECKED := modules environments
 # Every module directory: each has a README its reference is generated into.
 MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
-.PHONY: check fmt validate test coverage docs docs-check k8s-check kind-up kind-test kind-down
+.PHONY: check fmt validate test coverage docs docs-check k8s-check flux-version flux-check flux-components registry-up kind-up kind-test kind-down
 
-check: fmt docs-check validate test coverage k8s-check
+check: fmt docs-check validate test coverage k8s-check flux-check
 
 # Writes each module's reference (requirements, resources, inputs, outputs) into
 # its README, between the BEGIN_TF_DOCS and END_TF_DOCS markers.
@@ -61,19 +64,77 @@ OVERLAYS := $(filter-out $(KIND_OVERLAY),$(sort $(patsubst %/,%,$(dir $(wildcard
 # image's (kubernetes/kind/cluster.yaml).
 K8S_VERSION := 1.35.8
 
-# No cluster needed: every image pinned by digest, and every app's rendered
-# manifests and every test valid against the Kubernetes API schemas
-# (bh k8s validate renders each Kustomize directory and runs kubeconform
-# -strict on it).
-k8s-check:
-	@$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/tests
+# ---- Flux (GitOps) ----------------------------------------------------------
+
+# kubernetes/flux-system is Flux as every cluster installs it, generated from
+# the flux CLI at this version; kubernetes/clusters/<cluster> points Flux at
+# that cluster's overlay. CI installs the same CLI version.
+FLUX_VERSION := 2.10.1
+# Only the controllers the clusters use: sources, and Kustomizations.
+FLUX_COMPONENTS := source-controller,kustomize-controller
+FLUX_INSTALL := kubernetes/flux-system/gotk-components.yaml
+# The JSON schemas of Flux's custom resources, for kubeconform. Downloaded
+# from the Flux release and checked against its checksums.
+FLUX_SCHEMAS := .flux/schemas-$(FLUX_VERSION)
+
+# Fails when the flux CLI isn't the version this repository installs.
+flux-version:
+	@v=$$($(FLUX) version --client | sed -n 's/^flux: v//p'); \
+	[ "$$v" = "$(FLUX_VERSION)" ] || { echo "flux is $$v, need $(FLUX_VERSION) (FLUX_VERSION in the Makefile)"; exit 1; }
+
+# Regenerates kubernetes/flux-system's install from the flux CLI, with every
+# image pinned by the digest it has now. Run it after moving FLUX_VERSION or
+# FLUX_COMPONENTS, and commit the result. Needs Docker (buildx) for the digests.
+flux-components: flux-version
+	@set -e; $(FLUX) install --export --components $(FLUX_COMPONENTS) > $(FLUX_INSTALL).tmp; \
+	for img in $$(sed -n 's/^ *image: //p' $(FLUX_INSTALL).tmp); do \
+	  digest=$$($(DOCKER) buildx imagetools inspect $$img --format '{{.Manifest.Digest}}'); \
+	  sed -i "s|image: $$img\$$|image: $$img@$$digest|" $(FLUX_INSTALL).tmp; \
+	done; mv $(FLUX_INSTALL).tmp $(FLUX_INSTALL)
+
+# Fails when the committed install isn't what the flux CLI generates (a hand
+# edit, or FLUX_VERSION moved without make flux-components). Digests aside.
+flux-check: flux-version
+	@mkdir -p .flux; $(FLUX) install --export --components $(FLUX_COMPONENTS) > .flux/install.yaml; \
+	sed 's/@sha256:[0-9a-f]*$$//' $(FLUX_INSTALL) | diff -u .flux/install.yaml - > .flux/install.diff \
+	|| { cat .flux/install.diff; echo "$(FLUX_INSTALL) is out of date: run make flux-components"; exit 1; }
+
+# Downloads into a fresh directory, renamed into place only once the
+# checksum matches, so an interrupted download is retried next time.
+$(FLUX_SCHEMAS):
+	@set -e; base=https://github.com/fluxcd/flux2/releases/download/v$(FLUX_VERSION); \
+	mkdir -p .flux; tmp=$$(mktemp -d .flux/schemas.XXXXXX); \
+	curl -fsSL -o $$tmp.tar.gz $$base/crd-schemas.tar.gz; \
+	sum=$$(curl -fsSL $$base/flux_$(FLUX_VERSION)_checksums.txt | sed -n 's/  crd-schemas.tar.gz$$//p'); \
+	echo "$$sum  $$tmp.tar.gz" | sha256sum --check --quiet; \
+	tar xzf $$tmp.tar.gz -C $$tmp; mv $$tmp $@
+
+# No cluster needed: every image pinned by digest, and every app's, Flux's and
+# each cluster's rendered manifests and every test valid against the
+# Kubernetes API schemas and Flux's (bh k8s validate renders each Kustomize
+# directory and runs kubeconform -strict on it).
+k8s-check: $(FLUX_SCHEMAS)
+	@$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/tests
 	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/components kubernetes/tests
+	@# kubeconform has no schema for CustomResourceDefinition itself (its
+	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.
+	@# They're Flux's own, checked against the flux CLI by flux-check, and
+	@# kind-test applies everything, so a kind with no schema still fails there.
+	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) --ignore-missing-schemas \
+	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' \
+	  kubernetes/flux-system kubernetes/clusters
 
 # The kind targets use a kubeconfig of their own, so they never change
 # ~/.kube/config or its current context.
 KIND_CLUSTER ?= infra-nexus
 KIND_KUBECONFIG := $(CURDIR)/.kind/kubeconfig
 kind-up kind-test kind-down: export KUBECONFIG = $(KIND_KUBECONFIG)
+# The registry kind-test pushes the working tree to, for Flux on kind to
+# fetch (kubernetes/clusters/kind/sync.yaml): on the kind Docker network as
+# infra-nexus-registry:5000, and on the host at 127.0.0.1 only.
+KIND_REGISTRY := infra-nexus-registry
+KIND_REGISTRY_PORT := 5001
+REGISTRY_IMAGE := registry:3.1.4@sha256:638d463b27fba27db23aede408d3460dbf887a5062d5035d05cfeea5505df1e7
 
 # Creates the cluster, or reuses it if it's already up.
 kind-up:
@@ -92,7 +153,26 @@ kind-up:
 # a pod the API server rejects would pass it. bh k8s job-run replaces a
 # previous run, fails as soon as the Job fails, and prints the failed pods'
 # exit codes and logs. Leaves the cluster up: make kind-down removes it.
-kind-test: kind-up
+# Starts the registry, or reuses it, and attaches it to the kind network.
+registry-up: kind-up
+	@if [ "$$($(DOCKER) inspect -f '{{.State.Running}}' $(KIND_REGISTRY) 2>/dev/null)" != true ]; then \
+	  $(DOCKER) container rm --force $(KIND_REGISTRY) >/dev/null 2>&1 || true; \
+	  $(DOCKER) run -d --name $(KIND_REGISTRY) -p 127.0.0.1:$(KIND_REGISTRY_PORT):5000 $(REGISTRY_IMAGE) >/dev/null; \
+	fi
+	@if [ "$$($(DOCKER) inspect -f '{{json .NetworkSettings.Networks.kind}}' $(KIND_REGISTRY))" = null ]; then \
+	  $(DOCKER) network connect kind $(KIND_REGISTRY); \
+	fi
+
+# Two parts. First the overlays, applied with kubectl as above. Then GitOps:
+# kind's overlay is deleted, this working tree (kubernetes/ only) is pushed
+# to the registry, Flux is installed and pointed at it
+# (kubernetes/clusters/kind), and the smoke tests run again once Flux has
+# rolled the apps out. So the test shows Flux creating them, from the change
+# being made. On a reused cluster where Flux already runs, its
+# Kustomizations are suspended for the first part, so it doesn't undo it.
+kind-test: kind-up registry-up flux-version
+	@if $(KUBECTL) get crd kustomizations.kustomize.toolkit.fluxcd.io >/dev/null 2>&1; then \
+	  $(FLUX) suspend kustomization --all -n flux-system; fi
 	@set -e; for o in $(OVERLAYS); do echo "== $$o"; \
 	  $(KUBECTL) apply -k $$o; \
 	  deploys=$$($(KUBECTL) get -k $$o \
@@ -100,6 +180,22 @@ kind-test: kind-up
 	  for d in $$deploys; do $(BH) k8s rollout-wait -n $${d%%/*} --timeout 3m deployment/$${d#*/}; done; \
 	  for t in kubernetes/tests/*.yaml; do echo "== $$o: $$t"; $(BH) k8s job-run --timeout 3m $$t; done; \
 	done
+	@echo "== GitOps: Flux on kind, from this working tree"
+	@$(KUBECTL) delete -k $(KIND_OVERLAY) --wait --ignore-not-found
+	@$(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
+	  --source="$$(git config --get remote.origin.url || echo local)" \
+	  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
+	@$(KUBECTL) apply -k kubernetes/flux-system
+	@$(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
+	@$(BH) k8s rollout-wait -n flux-system --timeout 3m deployment/source-controller deployment/kustomize-controller
+	@$(KUBECTL) apply -k kubernetes/clusters/kind
+	@$(FLUX) resume kustomization --all -n flux-system
+	@# A failed reconcile shows only as a timeout, so print Flux's view of why.
+	@$(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m \
+	  && $(FLUX) reconcile kustomization apps -n flux-system --timeout 3m \
+	  || { $(FLUX) get all -n flux-system; $(FLUX) events -n flux-system; exit 1; }
+	@set -e; for t in kubernetes/tests/*.yaml; do echo "== GitOps: $$t"; $(BH) k8s job-run --timeout 3m $$t; done
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)
+	$(DOCKER) container rm --force $(KIND_REGISTRY)
