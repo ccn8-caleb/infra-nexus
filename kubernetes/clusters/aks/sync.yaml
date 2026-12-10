@@ -1,0 +1,34 @@
+# Where Flux fetches this repository from: the public repository over HTTPS,
+# so the cluster needs no credentials. It follows the newest release tag in
+# the range, so the cluster runs releases only and moves to each new patch
+# release on its own. A new minor version (a milestone) is a step someone
+# takes: apply this directory from the new release, with the range moved.
+# Only kubernetes/ is fetched.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: https://github.com/ccn8-caleb/infra-nexus
+  ref:
+    semver: ">=0.1.0 <0.2.0"
+  ignore: |
+    /*
+    !/kubernetes/
+---
+# Flux keeps this directory (Flux itself, this source, the apps) in sync,
+# and removes what's taken out of it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/clusters/aks
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

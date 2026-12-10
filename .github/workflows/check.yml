@@ -1,9 +1,11 @@
 # Checks on every push and pull request, with no cloud access:
 # - check: the Terraform (fmt, the module READMEs' generated reference,
 #   validate, each directory's tests with mock providers) and the Kubernetes
-#   manifests (images pinned by digest, schema validation).
-# - kind: a throwaway kind cluster on the runner, where every app is applied,
-#   rolled out and smoke-tested.
+#   manifests (images pinned by digest, schema validation, Flux's install
+#   matching the flux CLI).
+# - kind: a throwaway kind cluster on the runner, where every overlay is
+#   applied, rolled out and smoke-tested, then Flux is installed and rolls the
+#   kind overlay out from this commit.
 # - On pull requests into development, a change file under changes/ (the
 #   "no changelog" label skips it).
 # - On master, every push is a release: the version gate, then the tag job
@@ -27,6 +29,9 @@ env:
   BH_VERSION: v0.1.16
   # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
   KUBECTL_VERSION: v1.35.8
+  # The flux CLI matches FLUX_VERSION in the Makefile (make flux-version fails
+  # otherwise).
+  FLUX_VERSION: 2.10.1
 
 jobs:
   check:
@@ -70,6 +75,15 @@ jobs:
           echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
           sudo install -m 0755 kubectl /usr/local/bin/kubectl
           rm kubectl kubectl.sha256
+      - name: Install flux
+        run: &install-flux |
+          base="https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}"
+          tarball="flux_${FLUX_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "$base/$tarball"
+          curl -fsSL "$base/flux_${FLUX_VERSION}_checksums.txt" | grep "  ${tarball}\$" | sha256sum --check
+          tar xzf "$tarball" flux
+          sudo install -m 0755 flux /usr/local/bin/flux
+          rm flux "$tarball"
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
@@ -94,6 +108,8 @@ jobs:
         run: go install sigs.k8s.io/kind@v0.33.0
       - name: Install kubectl
         run: *install-kubectl
+      - name: Install flux
+        run: *install-flux
       - name: Apply and smoke-test on kind
         run: make kind-test
       - name: Show the cluster on failure
@@ -102,6 +118,7 @@ jobs:
           export KUBECONFIG="$PWD/.kind/kubeconfig"
           kubectl get nodes,pods -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true
+          flux get all -A || true
       - name: Delete the cluster
         if: always()
         run: make kind-down
