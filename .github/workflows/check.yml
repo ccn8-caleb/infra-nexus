@@ -11,6 +11,10 @@
 # - On master, every push is a release: the version gate, then the tag job
 #   tags it v<version> (bh changelog tag). release.yml prepares the version
 #   and changelog on the release pull request.
+# - Each check job's bh steps record every command they run (duration,
+#   outcome, test counts) in its BH_REPORT, and the job ends with
+#   bh report summary on its summary page, failed steps included. The report
+#   is kept as an artifact.
 # Nothing here deploys: that's build-helpers' job.
 # Branches: feature branches → development → master, checked the same way.
 name: Check
@@ -26,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  BH_VERSION: v0.1.18
+  BH_VERSION: v0.1.19
   # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
   KUBECTL_VERSION: v1.35.8
   # The flux CLI matches FLUX_VERSION in the Makefile (make flux-version fails
@@ -36,6 +40,8 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      BH_REPORT: bh-report.json
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -90,9 +96,25 @@ jobs:
           terraform_wrapper: false
       - name: Check
         run: make check
+      # Every bh step above added its commands to BH_REPORT as it ended, so
+      # this shows them all, the one that failed included. A job that
+      # stopped before any bh step ran has no report.
+      - name: Summarise the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        shell: bash
+        run: bh report summary --format markdown | bh github summary
+      - name: Keep the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: bh-report-${{ github.job }}
+          path: bh-report.json
+          retention-days: 30
 
   kind:
     runs-on: ubuntu-latest
+    env:
+      BH_REPORT: bh-report.json
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -122,6 +144,20 @@ jobs:
       - name: Delete the cluster
         if: always()
         run: make kind-down
+      # Every bh step above added its commands to BH_REPORT as it ended, so
+      # this shows them all, the one that failed included. A job that
+      # stopped before any bh step ran has no report.
+      - name: Summarise the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        shell: bash
+        run: bh report summary --format markdown | bh github summary
+      - name: Keep the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: bh-report-${{ github.job }}
+          path: bh-report.json
+          retention-days: 30
 
   # Tag the release v<version>, so callers can pin it. Runs after both
   # checks pass on a push to master. Re-running is safe: an existing tag on
