@@ -6,8 +6,9 @@ reference Kubernetes configuration under `kubernetes/`. It holds no deployment o
 belong to build-helpers, which pins a commit of this repository and runs the environments; this
 repository's release workflows only call `bh`. Why: decisions
 [001](docs/decisions/001-nexus-holds-the-reference-terraform.md),
-[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md) and
-[003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md).
+[002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md),
+[003](docs/decisions/003-the-repository-is-versioned-as-one-and-coverage-is-measured.md) and
+[004](docs/decisions/004-clusters-are-reconciled-by-flux-from-release-tags.md).
 
 It's a portfolio display case: keep everything here validating and tested, and don't add
 experiments. terraform-nexus (private) is the place for Terraform experiments; don't link to it.
