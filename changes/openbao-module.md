@@ -8,8 +8,8 @@
   `secrets-admin` service account, so Kubernetes RBAC decides who writes the secrets. Only
   external-secrets' namespace can reach it (NetworkPolicy).
 - **`kubernetes/modules/cluster-secret-store/openbao`:** the store for a cluster running the
-  `openbao` module. kind's apps get their secrets from it, seeded with the clouds' keys
-  (`clusters/kind/modules/openbao/seed.hcl`); `fake` stays, for a cluster with neither a cloud
+  `openbao` module. kind's apps get their secrets from it, seeded with the clouds' keys by a Job
+  that signs in as `secrets-admin` (`clusters/kind/modules/openbao/seed.yaml`); `fake` stays, for a cluster with neither a cloud
   nor OpenBao.
 
 ### Changed

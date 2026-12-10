@@ -1,13 +1,13 @@
-# The kind cluster's OpenBao, with its first secrets (seed.hcl): the keys
-# the clouds' stores hold, so the apps' ExternalSecrets are tested as they
-# are.
+# The kind cluster's OpenBao, with its first secrets, written by the seed
+# Job (seed.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: openbao
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
 resources:
   - ../../../../modules/openbao
-configMapGenerator:
-  - name: openbao-init
-    namespace: openbao
-    behavior: merge
-    files:
-      - seed.hcl
+  - seed.yaml

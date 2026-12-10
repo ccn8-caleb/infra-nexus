@@ -314,18 +314,22 @@ Security. One server, its data on a volume of its own (`data-openbao-0`), its AP
   ([self-initialization](https://openbao.org/docs/configuration/self-init/)), then revokes that
   token. Nobody runs a command, and there's no root token or recovery key to keep. It sets up KV
   version 2 at `secret/` (an app's settings are the fields of `secret/infra-nexus-<app>`),
-  signing in with Kubernetes service account tokens, and the two roles below. A cluster adds its
-  first secrets as a file of its own in the `openbao-init` ConfigMap: kind's is
-  [`seed.hcl`](clusters/kind/modules/openbao/seed.hcl).
+  signing in with Kubernetes service account tokens, and the two roles below.
 - **Once, on empty storage.** A change to `init.hcl` reaches a running OpenBao only if its volume
-  is deleted, with every secret in it.
+  is deleted, with every secret in it. And a request that fails leaves OpenBao refusing to
+  unseal, for good: so `init.hcl` writes no secrets, since a new KV mount takes a moment before
+  it takes writes, and self-initialization can't retry.
+- **The first secrets** are written as `secrets-admin`, like any others. kind's are written by
+  a Job ([`seed.yaml`](clusters/kind/modules/openbao/seed.yaml)) that retries until OpenBao
+  answers and writes a secret only if it isn't there; the `openbao` Kustomization is Ready once
+  it has succeeded.
 - **Kubernetes decides who uses it.** OpenBao checks a service account token with the cluster
   (TokenReview), and only tokens made for the audience `openbao`:
 
   | Role | Service account | Can |
   | --- | --- | --- |
   | `external-secrets` | `external-secrets/external-secrets` | read `secret/infra-nexus-*`, and look up its own token (external-secrets checks the store with it). No default policy |
-  | `secrets-admin` | `openbao/secrets-admin`, which runs nothing | write, read and delete `secret/infra-nexus-*`, and list `secret/` |
+  | `secrets-admin` | `openbao/secrets-admin`, which nothing runs as but kind's seed Job | write, read and delete `secret/infra-nexus-*`, and list `secret/` |
 
   So whoever Kubernetes lets create a token for `secrets-admin` administers the apps' secrets:
 
@@ -405,7 +409,7 @@ the kind network.
    `infra-nexus/layer: app`, whose `dependsOn` lists the modules its components need.
 4. **Its settings,** if it adds `store-secret`: `infra-nexus-<name>` in each cloud's store, a JSON
    object of environment variables (`environments/bh-e2e`), and the same key in kind's OpenBao
-   (`clusters/kind/modules/openbao/seed.hcl`).
+   (`clusters/kind/modules/openbao/seed.yaml`).
 5. **A smoke test** under `tests/` that reaches it through its Service.
 
 Whatever differs on one cluster goes in that cluster's overlay; whatever several apps share goes

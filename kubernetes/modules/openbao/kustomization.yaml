@@ -8,11 +8,8 @@
 # configuration alone: no one runs a command, and its root token is revoked
 # once it's done, so there's none to keep. Who may use it is decided by
 # Kubernetes: external-secrets signs in as its service account, and people
-# as the secrets-admin service account.
-#
-# A cluster adds its own first secrets as a file of its own in the
-# openbao-init ConfigMap (the kind cluster's seed.hcl), written once, on the
-# first start, after init.hcl.
+# as the secrets-admin service account (the kind cluster's seed Job writes
+# its first secrets that way).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: openbao

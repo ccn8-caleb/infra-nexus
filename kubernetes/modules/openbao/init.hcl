@@ -2,6 +2,11 @@
 # revokes (openbao.org/docs/configuration/self-init). Runs once, on empty
 # storage: a change here reaches a running server only if its data is
 # deleted (the PVC), with everything in it.
+#
+# No secrets are written here: a new KV mount takes a moment before it
+# takes writes, self-init can't retry, and a request that fails leaves
+# OpenBao refusing to unseal for good. Secrets are written as secrets-admin
+# (the kind cluster's seed Job).
 
 # The apps' secrets: KV version 2 at secret/, one secret per app,
 # infra-nexus-<app>, whose fields are the app's settings.
