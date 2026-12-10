@@ -5,3 +5,4 @@
 .kind/
 .flux/
 bh-report.json
+.terraform-plugins/
