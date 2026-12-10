@@ -6,7 +6,7 @@
   AKS follow this repository's release tags in `>=0.1.0 <0.2.0` over HTTPS, with no credentials;
   `kubernetes/README.md` says how to bootstrap one. `make kind-test` now also installs Flux on
   kind from the working tree and smoke-tests what it rolls out.
-- **Decision 004 (draft):** clusters are reconciled by Flux, from release tags, before any
+- **Decision 004:** clusters are reconciled by Flux, from release tags, before any
   add-ons.
 
 ### Changed
