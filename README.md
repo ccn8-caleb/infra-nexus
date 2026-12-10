@@ -114,8 +114,10 @@ release tags, and kind, in CI, from the commit under test. Details:
 | [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-cluster add-ons installed by Flux (Gateway API with Envoy Gateway, cert-manager, external-secrets
-on workload identity), then admission policy.
+the Kubernetes checks run through `bh run`, so each step reports its duration and outcome and every
+CI job ends with a summary; cluster add-ons installed by Flux (Gateway API with Envoy Gateway,
+cert-manager, external-secrets on workload identity); Flux reporting each release it applies on a
+cluster back to GitHub as a commit status; then admission policy.
 
 ---
 
