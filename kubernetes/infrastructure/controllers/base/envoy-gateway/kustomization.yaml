@@ -1,0 +1,19 @@
+# Envoy Gateway (gateway.envoyproxy.io), the Gateway API implementation every
+# cluster runs: its controller, which runs Envoy proxies for each Gateway.
+# Installed by Flux from the project's Helm chart (release.yaml), which also
+# installs the Gateway API CRDs. The GatewayClass, the Gateway and the
+# proxies' settings are in infrastructure/configs, which Flux applies once
+# this is ready. Apply a cluster's directory (infrastructure/controllers/
+# <cluster>), not this base.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: envoy-gateway-system
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

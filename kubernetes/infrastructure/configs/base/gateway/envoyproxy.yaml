@@ -1,0 +1,31 @@
+# How Envoy Gateway runs the proxies for Gateways of the envoy class
+# (gatewayclass.yaml). The overlays set the Service per cloud.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: public
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        # Two proxies, and a PodDisruptionBudget below, so a node drain
+        # doesn't take the Gateway down.
+        replicas: 2
+        container:
+          # The proxy image Envoy Gateway v1.10.1 runs by default, pinned.
+          image: docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+        pod:
+          # Managed clusters can have Windows node pools; the image is Linux.
+          nodeSelector:
+            kubernetes.io/os: linux
+      envoyPDB:
+        minAvailable: 1
+      envoyService:
+        # A fixed name instead of a generated one, so the smoke test
+        # (tests/podinfo-gateway-smoke.yaml) can reach it.
+        name: public-gateway
+        # A public load balancer from the cloud: what makes the apps
+        # reachable from outside the cluster.
+        type: LoadBalancer

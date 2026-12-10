@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  BH_VERSION: v0.1.19
+  BH_VERSION: v0.2.0
   # kubectl matches the kind node image's Kubernetes (kubernetes/kind/cluster.yaml).
   KUBECTL_VERSION: v1.35.8
   # The flux CLI matches FLUX_VERSION in the Makefile (make flux-version fails

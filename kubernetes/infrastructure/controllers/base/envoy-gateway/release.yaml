@@ -1,0 +1,33 @@
+# Envoy Gateway's controller, from the chart in repository.yaml.
+#
+# CRDs: Helm installs a chart's CRDs only on first install and never
+# upgrades them; CreateReplace makes Flux create and replace them on every
+# install and upgrade, so the CRDs always match the controller. That
+# includes the Gateway API CRDs (experimental channel, v1.6.1), which the
+# chart bundles.
+#
+# One controller replica: it only configures the proxies, which keep serving
+# with their last configuration while it restarts.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: envoy-gateway
+spec:
+  interval: 1h
+  releaseName: envoy-gateway
+  chartRef:
+    kind: OCIRepository
+    name: envoy-gateway
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    global:
+      images:
+        envoyGateway:
+          image: docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd

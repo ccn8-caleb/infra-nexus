@@ -1,0 +1,44 @@
+# What the apps need installed first, in two steps, since the second uses
+# custom resources the first installs. Each is Ready only once what it
+# applies is: the controllers once their HelmReleases have installed, the
+# configs once the Gateway is Programmed (Envoy Gateway has accepted it, and
+# its Service has an address). apps.yaml waits for both.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-controllers
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/infrastructure/controllers/kind
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-configs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-controllers
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/infrastructure/configs/kind
+  prune: true
+  wait: true
+  # Flux doesn't know when a Gateway is ready: it has no Ready condition.
+  healthCheckExprs:
+    - apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      current: status.conditions.exists(c, c.type == 'Programmed' && c.status == 'True')
+      failed: status.conditions.exists(c, c.type == 'Accepted' && c.status == 'False')
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system

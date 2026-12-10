@@ -1,0 +1,18 @@
+# The Envoy Gateway Helm chart, v1.10.1, pinned by digest: the digest wins
+# over the tag, so a tag moved upstream can't change what's installed. The
+# tag says which version the digest is. make k8s-check reads this file to
+# fetch the same chart and validate the Gateway API resources against its
+# CRDs.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: envoy-gateway
+spec:
+  interval: 12h
+  url: oci://docker.io/envoyproxy/gateway-helm
+  ref:
+    tag: v1.10.1
+    digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

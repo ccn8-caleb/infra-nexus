@@ -85,8 +85,9 @@ K8S_VERSION := 1.35.8
 # the flux CLI at this version; kubernetes/clusters/<cluster> points Flux at
 # that cluster's overlay. CI installs the same CLI version.
 FLUX_VERSION := 2.10.1
-# Only the controllers the clusters use: sources, and Kustomizations.
-FLUX_COMPONENTS := source-controller,kustomize-controller
+# Only the controllers the clusters use: sources, Kustomizations, and Helm
+# releases for the add-ons (kubernetes/infrastructure).
+FLUX_COMPONENTS := source-controller,kustomize-controller,helm-controller
 FLUX_INSTALL := kubernetes/flux-system/gotk-components.yaml
 # The JSON schemas of Flux's custom resources, for kubeconform. Downloaded
 # from the Flux release and checked against its checksums.
@@ -124,15 +125,35 @@ $(FLUX_SCHEMAS):
 	echo "$$sum  $$tmp.tar.gz" | sha256sum --check --quiet; \
 	tar xzf $$tmp.tar.gz -C $$tmp; mv $$tmp $@
 
-# No cluster needed: every image pinned by digest, and every app's, Flux's and
-# each cluster's rendered manifests and every test valid against the
-# Kubernetes API schemas and Flux's (bh k8s validate renders each Kustomize
-# directory and runs kubeconform -strict on it).
-k8s-check: $(FLUX_SCHEMAS)
+# The Envoy Gateway chart Flux installs (kubernetes/infrastructure), read from
+# its OCIRepository so there's one pin, fetched by that digest. Its CRDs
+# (Envoy Gateway's and the Gateway API's) are what bh k8s validate --crd
+# checks the Gateway API resources against: the CRDs the clusters run.
+EG_REPOSITORY := kubernetes/infrastructure/controllers/base/envoy-gateway/repository.yaml
+EG_CHART_URL := $(shell sed -n 's/^ *url: //p' $(EG_REPOSITORY))
+EG_CHART_DIGEST := $(shell sed -n 's/^ *digest: //p' $(EG_REPOSITORY))
+EG_CHART := .flux/envoy-gateway-$(subst sha256:,,$(EG_CHART_DIGEST))
+EG_CRDS := $(EG_CHART)/gateway-helm/charts/crds/crds
+
+$(EG_CHART):
+	@set -e; mkdir -p .flux; tmp=$$(mktemp -d .flux/envoy-gateway.XXXXXX); \
+	$(FLUX) pull artifact $(EG_CHART_URL)@$(EG_CHART_DIGEST) --output $$tmp >/dev/null; \
+	mv $$tmp $@
+
+# No cluster needed: every image pinned by digest, and every app's, Flux's,
+# the infrastructure's and each cluster's rendered manifests and every test
+# valid against the Kubernetes API schemas, Flux's and the add-ons' CRDs (bh
+# k8s validate renders each Kustomize directory and runs kubeconform -strict
+# on it).
+k8s-check: $(FLUX_SCHEMAS) $(EG_CHART)
 	@$(RUN) --name 'image digests' -- \
-	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/tests
+	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/infrastructure kubernetes/tests
 	@$(RUN) --name 'manifests: apps, components, tests' -- \
-	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/components kubernetes/tests
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) \
+	  kubernetes/apps kubernetes/components kubernetes/tests
+	@$(RUN) --name 'manifests: infrastructure' -- \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --crd $(EG_CRDS) \
+	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' kubernetes/infrastructure
 	@# kubeconform has no schema for CustomResourceDefinition itself (its
 	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.
 	@# They're Flux's own, checked against the flux CLI by flux-check, and
@@ -164,13 +185,6 @@ kind-up:
 	    --config kubernetes/kind/cluster.yaml --kubeconfig $(KIND_KUBECONFIG) --wait 120s; \
 	fi
 
-# For each overlay: applies it, waits for every Deployment in it to roll out,
-# then runs every smoke test in kubernetes/tests (Jobs that must complete).
-# The cloud overlays are rolled out for real, not dry-run: a server-side dry
-# run validates a Deployment but not the pods its ReplicaSet will create, so
-# a pod the API server rejects would pass it. bh k8s job-run replaces a
-# previous run, fails as soon as the Job fails, and prints the failed pods'
-# exit codes and logs. Leaves the cluster up: make kind-down removes it.
 # Starts the registry, or reuses it, and attaches it to the kind network.
 registry-up: kind-up
 	@if [ "$$($(DOCKER) inspect -f '{{.State.Running}}' $(KIND_REGISTRY) 2>/dev/null)" != true ]; then \
@@ -181,16 +195,51 @@ registry-up: kind-up
 	  $(DOCKER) network connect kind $(KIND_REGISTRY); \
 	fi
 
-# Two parts. First the overlays, applied with kubectl as above. Then GitOps:
-# kind's overlay is deleted, this working tree (kubernetes/ only) is pushed
-# to the registry, Flux is installed and pointed at it
-# (kubernetes/clusters/kind), and the smoke tests run again once Flux has
-# rolled the apps out. So the test shows Flux creating them, from the change
-# being made. On a reused cluster where Flux already runs, its
-# Kustomizations are suspended for the first part, so it doesn't undo it.
+# Two parts. First GitOps: this working tree (kubernetes/ only) is pushed to
+# the registry, Flux is installed and pointed at it (kubernetes/clusters/kind),
+# Flux installs the infrastructure (Envoy Gateway, the Gateway) and rolls the
+# apps out, and every smoke test in kubernetes/tests runs (Jobs that must
+# complete). So the test shows Flux creating the cluster's contents from the
+# change being made.
+#
+# Then the overlays, with Flux's apps Kustomization suspended: for each one,
+# the clouds' first and kind's own last, kubectl applies it, every Deployment
+# in it must roll out, and the smoke tests run again. The cloud overlays are
+# rolled out for real, not dry-run: a server-side dry run validates a
+# Deployment but not the pods its ReplicaSet will create, so a pod the API
+# server rejects would pass it. They need the Gateway API CRDs, hence GitOps
+# first. Applying kind's overlay last undoes the clouds' differences, then
+# Flux resumes. The clouds' infrastructure isn't applied: their load
+# balancers need a cloud (make k8s-check validates it).
+#
+# bh k8s job-run replaces a previous run, fails as soon as the Job fails, and
+# prints the failed pods' exit codes and logs. A failed reconcile shows only
+# as a timeout, so Flux's view of why is printed. Leaves the cluster up: make
+# kind-down removes it.
+FLUX_DEBUG = { $(FLUX) get all -A; $(FLUX) events -A; exit 1; }
 kind-test: kind-up registry-up flux-version
-	@if $(KUBECTL) get crd kustomizations.kustomize.toolkit.fluxcd.io >/dev/null 2>&1; then \
-	  $(FLUX) suspend kustomization --all -n flux-system; fi
+	@$(RUN) --name 'GitOps: push this working tree' -- \
+	  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
+	  --source="$$(git config --get remote.origin.url || echo local)" \
+	  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
+	@$(RUN) --name 'GitOps: install Flux' -- $(KUBECTL) apply -k kubernetes/flux-system
+	@$(RUN) --name 'GitOps: Flux CRDs established' -- \
+	  $(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
+	@$(RUN) --name 'GitOps: Flux controllers rolled out' -- \
+	  $(BH) k8s rollout-wait -n flux-system --timeout 3m \
+	  deployment/source-controller deployment/kustomize-controller deployment/helm-controller
+	@$(RUN) --name 'GitOps: point Flux at the kind cluster' -- $(KUBECTL) apply -k kubernetes/clusters/kind
+	@# A reused cluster where an earlier run stopped part-way may still have
+	@# the apps suspended.
+	@$(FLUX) resume kustomization apps -n flux-system --wait=false >/dev/null 2>&1 || true
+	@$(RUN) --name 'GitOps: reconcile flux-system' -- \
+	  $(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m || $(FLUX_DEBUG)
+	@set -e; for k in infra-controllers infra-configs apps; do \
+	  $(RUN) --name "GitOps: reconcile $$k" -- $(FLUX) reconcile kustomization $$k -n flux-system --timeout 5m \
+	  || $(FLUX_DEBUG); done
+	@set -e; for t in kubernetes/tests/*.yaml; do $(RUN) --name "GitOps: smoke test $$t" -- \
+	  $(BH) k8s job-run --timeout 3m $$t; done
+	@$(FLUX) suspend kustomization apps -n flux-system
 	@set -e; for o in $(OVERLAYS); do \
 	  $(RUN) --name "$$o: apply" -- $(KUBECTL) apply -k $$o; \
 	  deploys=$$($(KUBECTL) get -k $$o \
@@ -200,25 +249,8 @@ kind-test: kind-up registry-up flux-version
 	  for t in kubernetes/tests/*.yaml; do $(RUN) --name "$$o: smoke test $$t" -- \
 	    $(BH) k8s job-run --timeout 3m $$t; done; \
 	done
-	@$(RUN) --name 'GitOps: delete the kind overlay' -- $(KUBECTL) delete -k $(KIND_OVERLAY) --wait --ignore-not-found
-	@$(RUN) --name 'GitOps: push this working tree' -- \
-	  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
-	  --source="$$(git config --get remote.origin.url || echo local)" \
-	  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
-	@$(RUN) --name 'GitOps: install Flux' -- $(KUBECTL) apply -k kubernetes/flux-system
-	@$(RUN) --name 'GitOps: Flux CRDs established' -- \
-	  $(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
-	@$(RUN) --name 'GitOps: Flux controllers rolled out' -- \
-	  $(BH) k8s rollout-wait -n flux-system --timeout 3m deployment/source-controller deployment/kustomize-controller
-	@$(RUN) --name 'GitOps: point Flux at the kind cluster' -- $(KUBECTL) apply -k kubernetes/clusters/kind
-	@$(FLUX) resume kustomization --all -n flux-system
-	@# A failed reconcile shows only as a timeout, so print Flux's view of why.
-	@$(RUN) --name 'GitOps: reconcile flux-system' -- \
-	  $(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m \
-	  && $(RUN) --name 'GitOps: reconcile apps' -- $(FLUX) reconcile kustomization apps -n flux-system --timeout 3m \
-	  || { $(FLUX) get all -n flux-system; $(FLUX) events -n flux-system; exit 1; }
-	@set -e; for t in kubernetes/tests/*.yaml; do $(RUN) --name "GitOps: smoke test $$t" -- \
-	  $(BH) k8s job-run --timeout 3m $$t; done
+	@$(RUN) --name 'GitOps: resume the apps' -- \
+	  $(FLUX) resume kustomization apps -n flux-system --timeout 3m || $(FLUX_DEBUG)
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)

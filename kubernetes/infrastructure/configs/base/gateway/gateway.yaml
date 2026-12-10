@@ -1,0 +1,21 @@
+# The public entry point: plain HTTP on port 80 for now (HTTPS comes with
+# cert-manager). Only namespaces labelled infra-nexus/gateway: public can
+# attach routes, so an app is exposed because its namespace opts in, not
+# by default.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              infra-nexus/gateway: public

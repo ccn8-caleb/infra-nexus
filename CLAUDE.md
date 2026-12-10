@@ -80,6 +80,12 @@ say so before starting.
   follows the OCI artifact `make kind-test` pushes. A new cluster gets a `clusters/` directory
   as well as an overlay. Only the Flux controllers in use are installed (`FLUX_COMPONENTS`).
 - `FLUX_VERSION` in the Makefile and in CI move together, with `make flux-components` after.
+- Add-ons (Helm charts) go in `kubernetes/infrastructure/controllers/` as a `HelmRelease` with an
+  `OCIRepository` pinned by digest, images pinned in the values and `crds: CreateReplace`; their
+  configuration in `infrastructure/configs/`. Flux applies controllers, then configs, then apps
+  (`clusters/<cluster>/infrastructure.yaml`). Custom resources are validated against the chart's
+  CRDs in `make k8s-check` (`bh k8s validate --crd`), never with `--ignore-missing-schemas`.
+  Their bases label everything `app.kubernetes.io/part-of: infra-nexus` and `kintsugi.tier: platform`.
   Check the Flux release's supported Kubernetes versions when moving either.
 
 ## What goes here
