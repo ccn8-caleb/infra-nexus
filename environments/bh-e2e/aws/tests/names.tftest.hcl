@@ -29,6 +29,22 @@ run "names_bh_expects" {
     condition     = output.DEST_IMAGE == "bh-e2e-app"
     error_message = "ECR repository name changed"
   }
+  assert {
+    condition     = aws_iam_role.external_secrets[0].name == "bh-e2e-external-secrets"
+    error_message = "the external-secrets role must be named bh-e2e-*, the only roles the bootstrap role can manage"
+  }
+  assert {
+    condition     = aws_eks_pod_identity_association.external_secrets[0].namespace == "external-secrets" && aws_eks_pod_identity_association.external_secrets[0].service_account == "external-secrets"
+    error_message = "the association must match external-secrets' service account in kubernetes/infrastructure"
+  }
+  assert {
+    condition     = aws_ssm_parameter.podinfo_message[0].name == "infra-nexus-podinfo-message" && aws_ssm_parameter.podinfo_message[0].type == "SecureString"
+    error_message = "podinfo's ExternalSecret reads infra-nexus-podinfo-message, and the bootstrap role may only manage infra-nexus-* parameters"
+  }
+  assert {
+    condition     = output.flux_cluster_settings == { AWS_REGION = "us-east-1" }
+    error_message = "Flux's cluster settings for EKS are the region"
+  }
 }
 
 run "ecs_only" {
@@ -40,5 +56,9 @@ run "ecs_only" {
   assert {
     condition     = output.eks_cluster == null && length(module.eks) == 0
     error_message = "enable_eks = false should create no EKS cluster"
+  }
+  assert {
+    condition     = length(aws_iam_role.external_secrets) == 0 && length(aws_ssm_parameter.podinfo_message) == 0 && output.flux_cluster_settings == null
+    error_message = "enable_eks = false should create nothing for external-secrets"
   }
 }

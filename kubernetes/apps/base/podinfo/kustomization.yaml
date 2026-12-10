@@ -16,3 +16,4 @@ resources:
   - service.yaml
   - pdb.yaml
   - httproute.yaml
+  - externalsecret.yaml

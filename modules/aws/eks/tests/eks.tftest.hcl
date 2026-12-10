@@ -33,6 +33,22 @@ run "cluster_with_one_node" {
     condition     = contains(keys(aws_iam_role_policy_attachment.node), "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly")
     error_message = "nodes can pull from ECR"
   }
+  assert {
+    condition     = length(aws_eks_addon.pod_identity_agent) == 1 && aws_eks_addon.pod_identity_agent[0].addon_name == "eks-pod-identity-agent"
+    error_message = "the Pod Identity agent is installed by default"
+  }
+}
+
+run "without_pod_identity_agent" {
+  command = plan
+  variables {
+    pod_identity_agent = false
+  }
+
+  assert {
+    condition     = length(aws_eks_addon.pod_identity_agent) == 0
+    error_message = "pod_identity_agent = false installs no agent"
+  }
 }
 
 run "rejects_one_subnet" {

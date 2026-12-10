@@ -10,6 +10,7 @@ terraform {
   required_providers {
     azurerm = { source = "hashicorp/azurerm", version = "~> 5.15" }
     random  = { source = "hashicorp/random", version = "~> 3.9" }
+    time    = { source = "hashicorp/time", version = "~> 0.13" }
   }
 }
 
@@ -30,7 +31,8 @@ resource "azurerm_resource_group" "this" {
   tags     = local.tags
 }
 
-# Registry names are global and alphanumeric only, hence the suffix.
+# Registry and Key Vault names are global, hence the suffix (registry names
+# are alphanumeric only).
 resource "random_string" "suffix" {
   length  = 6
   upper   = false

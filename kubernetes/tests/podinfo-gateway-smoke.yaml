@@ -6,7 +6,9 @@
 #   cluster's private CA (the ca.crt cert-manager puts in the Gateway's
 #   certificate Secret, mounted here; hence this namespace) and matching the
 #   Service's name;
-# - plain HTTP is redirected to HTTPS (301).
+# - plain HTTP is redirected to HTTPS (301);
+# - the home page shows the message from the cluster's secret store, so
+#   external-secrets synced podinfo's Secret.
 # On kind that Service is a ClusterIP one; in the clouds it's the public load
 # balancer's. Not part of the app: it's never applied outside the test
 # cluster.
@@ -46,6 +48,7 @@ spec:
               code=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/readyz")
               echo "http: $code"
               [ "$code" = "301 https://$host/readyz" ]
+              curl -fsS --cacert /tls/ca.crt "https://$host/" | grep 'through external-secrets'
           resources:
             requests:
               cpu: 10m

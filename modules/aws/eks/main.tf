@@ -98,3 +98,17 @@ resource "aws_eks_node_group" "this" {
 
   depends_on = [aws_iam_role_policy_attachment.node]
 }
+
+# EKS Pod Identity: the agent on each node hands pods the credentials of the
+# IAM role their service account is associated with
+# (aws_eks_pod_identity_association, made by whoever runs the workload), so
+# workloads need no keys and no OIDC provider. The nodes' policy
+# (AmazonEKSWorkerNodePolicy) already lets the agent assume those roles.
+resource "aws_eks_addon" "pod_identity_agent" {
+  count        = var.pod_identity_agent ? 1 : 0
+  cluster_name = aws_eks_cluster.this.name
+  addon_name   = "eks-pod-identity-agent"
+
+  # The agent is a DaemonSet: it needs nodes to run on.
+  depends_on = [aws_eks_node_group.this]
+}

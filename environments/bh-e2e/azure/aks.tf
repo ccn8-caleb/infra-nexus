@@ -26,6 +26,13 @@ resource "azurerm_kubernetes_cluster" "this" {
     type = "SystemAssigned"
   }
 
+  # Workload identity: pods get Microsoft Entra tokens for a managed
+  # identity, through a federated credential that trusts the cluster's OIDC
+  # issuer for one service account (external-secrets.tf), so the cluster
+  # holds no Azure secrets.
+  oidc_issuer_enabled       = true
+  workload_identity_enabled = true
+
   # Classic node pools (the one above), not node auto-provisioning.
   node_provisioning_profile {
     mode = "Manual"

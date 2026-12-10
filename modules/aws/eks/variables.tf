@@ -51,3 +51,9 @@ variable "node_count" {
     error_message = "node_count needs 0 <= min <= desired <= max, and max of at least 1."
   }
 }
+
+variable "pod_identity_agent" {
+  description = "Install the EKS Pod Identity agent add-on, so pods can get IAM roles through aws_eks_pod_identity_association."
+  type        = bool
+  default     = true
+}

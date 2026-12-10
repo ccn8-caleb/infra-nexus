@@ -3,6 +3,12 @@
 # applies is: the controllers once their HelmReleases have installed, the
 # configs once the Gateway is Programmed (Envoy Gateway has accepted it, and
 # its Service has an address). apps.yaml waits for both.
+#
+# What differs per environment (a region, a Key Vault's URL, an identity's
+# client ID) isn't in Git: Flux substitutes ${NAME} in these manifests from
+# the cluster-settings ConfigMap in flux-system, created once at bootstrap
+# from the environment's Terraform outputs (kubernetes/README.md). Without
+# it, both fail with the missing ConfigMap's name.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -15,6 +21,10 @@ spec:
   path: ./kubernetes/infrastructure/controllers/eks
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-settings
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -39,6 +49,10 @@ spec:
       kind: Gateway
       current: status.conditions.exists(c, c.type == 'Programmed' && c.status == 'True')
       failed: status.conditions.exists(c, c.type == 'Accepted' && c.status == 'False')
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-settings
   sourceRef:
     kind: GitRepository
     name: flux-system

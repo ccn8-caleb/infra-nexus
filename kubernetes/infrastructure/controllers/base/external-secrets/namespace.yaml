@@ -1,0 +1,11 @@
+# The controller, its webhook and the webhook's certificate controller run
+# here, as a numeric non-root user with no capabilities, so the restricted
+# Pod Security Standard is enforced.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-secrets
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

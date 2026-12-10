@@ -21,7 +21,7 @@
 | | |
 | --- | --- |
 | **Version** | 0.1.0, alpha: inputs and outputs may still change in any release. Pin a tag, and read the [changelog](CHANGELOG.md) between your pin and the new one before moving it |
-| **Tests** | 28 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI fails when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
+| **Tests** | 29 plan-only Terraform test runs with mock providers, in all 8 Terraform directories, and a test for each of the 9 input validation rules. CI fails when a directory or rule loses its tests. The Kubernetes app is applied and smoke-tested on a kind cluster in CI. [Details](#tests-and-coverage) |
 | **Real clouds** | The environments are applied to real AWS and Azure by [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run by hand because they're billed |
 | **Use** | `source = "git::https://github.com/ccn8-caleb/infra-nexus.git//modules/aws/<module>?ref=v0.1.0"` |
 | **Requires** | Terraform 1.9 or later and the AWS provider 6.0 or later for the modules; Kubernetes 1.35 for the manifests |
@@ -115,12 +115,11 @@ from the commit under test. Details: [kubernetes/README.md](kubernetes/README.md
 
 | Infrastructure | What it shows |
 | --- | --- |
-| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/) and [cert-manager](https://cert-manager.io/) installed by Flux from their Helm charts (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer: HTTPS with a certificate cert-manager renews, HTTP redirected to it, and only namespaces that opt in can route through it. Certificates come from the cluster's own CA until there's a public hostname; Let's Encrypt issuers are ready for one. Its custom resources are validated strictly against the add-ons' own CRDs |
+| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/), [cert-manager](https://cert-manager.io/) and [external-secrets](https://external-secrets.io/) installed by Flux from their Helm charts (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer: HTTPS with a certificate cert-manager renews, HTTP redirected to it, and only namespaces that opt in can route through it. Certificates come from the cluster's own CA until there's a public hostname; Let's Encrypt issuers are ready for one. Apps get secrets from the cloud's store (Parameter Store on EKS, Key Vault on AKS) through external-secrets, which signs in with workload identity: no cloud credential in the cluster or in Git. Its custom resources are validated strictly against the add-ons' own CRDs |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-the rest of the cluster add-ons installed by Flux (external-secrets on workload identity);
-Flux reporting each release it applies on a
-cluster back to GitHub as a commit status; then admission policy.
+Flux reporting each release it applies on a cluster back to GitHub as a commit status; then
+admission policy.
 
 ---
 
@@ -175,19 +174,19 @@ tests ([details](kubernetes/README.md#checks)). CI runs both on every push and p
 
 Terraform has no coverage tool, so coverage here is two counts that `bh tf coverage` computes from
 the configuration and test files: which directories have tests, and which input validation rules
-have a test that triggers them (`expect_failures`). On 2026-12-09:
+have a test that triggers them (`expect_failures`). On 2026-12-10:
 
 | Directory | Test runs | Validation rules tested |
 | --- | ---: | ---: |
 | `modules/aws/github-oidc-role` | 7 | 2 of 2 |
 | `modules/aws/network-public` | 4 | 2 of 2 |
 | `modules/aws/ecs-fargate` | 3 | 2 of 2 |
-| `modules/aws/eks` | 3 | 2 of 2 |
+| `modules/aws/eks` | 4 | 2 of 2 |
 | `environments/bh-e2e/aws` | 2 | |
 | `environments/bh-e2e/azure` | 3 | |
 | `environments/bh-e2e/bootstrap/aws` | 1 | |
 | `environments/bh-e2e/bootstrap/azure` | 5 | 1 of 1 |
-| **All** | **28 runs, 8 of 8 directories** | **9 of 9** |
+| **All** | **29 runs, 8 of 8 directories** | **9 of 9** |
 
 What the counts don't measure: what the tests assert about each resource, and how the real
 clouds behave. The second is what build-helpers' end-to-end tests are for. The Azure

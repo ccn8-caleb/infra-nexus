@@ -5,3 +5,4 @@ kind: Kustomization
 resources:
   - ../base/envoy-gateway
   - ../base/cert-manager
+  - ../base/external-secrets

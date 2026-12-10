@@ -48,6 +48,14 @@ spec:
             - --port=9898
             - --port-metrics=9797
             - --level=info
+          env:
+            # The message on the home page, from the Secret external-secrets
+            # keeps (externalsecret.yaml).
+            - name: PODINFO_UI_MESSAGE
+              valueFrom:
+                secretKeyRef:
+                  name: podinfo
+                  key: message
           ports:
             - name: http
               containerPort: 9898

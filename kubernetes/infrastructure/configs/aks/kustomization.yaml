@@ -8,3 +8,4 @@ resources:
   - ../base/issuers/private-ca
   - ../base/issuers/letsencrypt
   - ../base/gateway
+  - cluster-secret-store.yaml

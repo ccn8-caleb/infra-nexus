@@ -89,6 +89,14 @@ say so before starting.
   against a checksum in the Makefile.
 - Nothing in kind's overlays contacts an outside service on its own (Let's Encrypt issuers are
   cloud-only): CI creates them on every run.
+- Per-environment values (region, vault URL, client IDs) never go in Git: the clouds'
+  infrastructure takes them as `${NAME}` from the `cluster-settings` ConfigMap (Flux
+  `postBuild.substituteFrom`), which the environment's Terraform outputs as
+  `flux_cluster_settings`. Not in `apps/`: kind-test applies the overlays with kubectl, which
+  doesn't substitute.
+- Workloads reach cloud services through workload identity (EKS Pod Identity, AKS workload
+  identity), never stored keys. A new cloud permission for the e2e environments usually means a
+  change to `environments/bh-e2e/bootstrap/*` too, which the owner applies: say so in the PR.
   Their bases label everything `app.kubernetes.io/part-of: infra-nexus` and `kintsugi.tier: platform`.
   Check the Flux release's supported Kubernetes versions when moving either.
 

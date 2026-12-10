@@ -1,7 +1,9 @@
 # The restricted Pod Security Standard is enforced, so a pod that runs as
 # root, keeps capabilities or allows privilege escalation is rejected.
 # infra-nexus/gateway: public lets its HTTPRoutes attach to the public
-# Gateway (infrastructure/configs/base/gateway).
+# Gateway (infrastructure/configs/base/gateway), and
+# infra-nexus/cluster-secrets: read its ExternalSecrets use the cluster's
+# store.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -11,3 +13,4 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
     infra-nexus/gateway: public
+    infra-nexus/cluster-secrets: read

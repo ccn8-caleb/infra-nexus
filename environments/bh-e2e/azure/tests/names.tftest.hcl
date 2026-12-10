@@ -3,8 +3,10 @@
 #
 # The AKS cluster isn't planned here: its AcrPull assignment reads the
 # kubelet_identity block, which only Azure fills in, and a mock provider
-# leaves it empty. build-helpers' end-to-end tests create the cluster on
-# real Azure.
+# leaves it empty (mocks can't fill in a block). So neither is what needs
+# the cluster: external-secrets' identity, its federated credential and the
+# Key Vault (external-secrets.tf). build-helpers' end-to-end tests create
+# them on real Azure.
 
 mock_provider "azurerm" {}
 
