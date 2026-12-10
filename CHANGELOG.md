@@ -8,7 +8,8 @@ says so, and names the module and what to change.
 
 ## [0.1.1] — 2026-12-10 — Kustomize overlays per cluster
 
-Releases the Kustomize overlays. Opening this PR runs Prepare release, which bumps the version to 0.1.1 and writes the changelog entry onto `development`. Merging it tags `v0.1.1`.
+Each cluster now has its own overlay: kind, EKS and AKS. The managed clusters run the apps
+spread across availability zones. Apps moved under `kubernetes/apps/base`.
 
 ### Added
 
