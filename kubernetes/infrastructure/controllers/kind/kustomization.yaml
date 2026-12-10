@@ -1,8 +1,0 @@
-# The kind cluster's controllers: what infrastructure/configs/kind needs installed
-# first. Flux applies this (clusters/kind/infrastructure.yaml).
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - ../base/envoy-gateway
-  - ../base/cert-manager
-  - ../base/external-secrets

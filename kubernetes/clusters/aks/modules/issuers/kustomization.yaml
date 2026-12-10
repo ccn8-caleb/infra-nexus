@@ -1,0 +1,7 @@
+# The aks cluster's issuers: its own CA, and Let's Encrypt (letsencrypt).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../modules/issuers
+components:
+  - ../../../../modules/issuers/components/letsencrypt

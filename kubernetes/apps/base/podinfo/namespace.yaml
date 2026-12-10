@@ -1,7 +1,7 @@
 # The restricted Pod Security Standard is enforced, so a pod that runs as
 # root, keeps capabilities or allows privilege escalation is rejected.
 # infra-nexus/gateway: public lets its HTTPRoutes attach to the public
-# Gateway (infrastructure/configs/base/gateway), and
+# Gateway (modules/gateway), and
 # infra-nexus/cluster-secrets: read its ExternalSecrets use the cluster's
 # store.
 apiVersion: v1

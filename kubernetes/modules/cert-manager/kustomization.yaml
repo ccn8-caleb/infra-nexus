@@ -1,0 +1,16 @@
+# Module cert-manager: cert-manager (cert-manager.io) issues and renews TLS
+# certificates. Installed by Flux from the project's Helm chart
+# (release.yaml), CRDs included. Needs no other module. The issuers it signs
+# with are the issuers module, which needs this one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cert-manager
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - repository.yaml
+  - release.yaml

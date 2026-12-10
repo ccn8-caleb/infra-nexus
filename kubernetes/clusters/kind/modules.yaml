@@ -1,0 +1,118 @@
+# The platform modules the kind cluster runs (kubernetes/modules), one Flux
+# Kustomization each, applied once the modules it needs are Ready
+# (dependsOn), and Ready only once what it applies is: a controller once its
+# Helm release has installed, the gateway once the Gateway is Programmed
+# (Envoy Gateway has accepted it, and its Service has an address). A module
+# that fails holds up only the modules that need it. To leave one out, take
+# it out of this file with the modules and apps that need it.
+#
+# A module's path is the module itself, or, where this cluster adds
+# components to it, its overlay in modules/ next to this file.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: envoy-gateway
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/modules/envoy-gateway
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cert-manager
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/modules/cert-manager
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: external-secrets
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/modules/external-secrets
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: issuers
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cert-manager
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/modules/issuers
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gateway
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: envoy-gateway
+    - name: issuers
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/clusters/kind/modules/gateway
+  prune: true
+  wait: true
+  # Flux doesn't know when a Gateway is ready: it has no Ready condition.
+  healthCheckExprs:
+    - apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      current: status.conditions.exists(c, c.type == 'Programmed' && c.status == 'True')
+      failed: status.conditions.exists(c, c.type == 'Accepted' && c.status == 'False')
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cluster-secret-store
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: external-secrets
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  path: ./kubernetes/modules/cluster-secret-store/fake
+  prune: true
+  wait: true
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system

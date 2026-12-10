@@ -1,0 +1,7 @@
+# The aks cluster's Gateway: HTTPS (tls), behind Azure's load balancer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../modules/gateway
+components:
+  - ../../../../modules/gateway/components/tls

@@ -1,4 +1,4 @@
-# Smoke test for the public Gateway (infrastructure/configs/base/gateway) and
+# Smoke test for the public Gateway (modules/gateway) and
 # podinfo's HTTPRoute, run by make kind-test after the rollout. Through the
 # Envoy proxies' Service, so through the Gateway, the route and Envoy, not
 # straight to the app:

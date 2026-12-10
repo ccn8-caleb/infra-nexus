@@ -1,0 +1,21 @@
+# Component azure-workload-identity (module external-secrets): signs the
+# controller in to Azure as a user-assigned managed identity, through AKS
+# workload identity: its service account names the identity's client ID
+# (${EXTERNAL_SECRETS_CLIENT_ID}, from the cluster-settings ConfigMap), and
+# the label has AKS inject the federated token. The identity, and what it may
+# read, are the environment's (environments/bh-e2e/azure/external-secrets.tf).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: HelmRelease
+      name: external-secrets
+    patch: |
+      - op: add
+        path: /spec/values/serviceAccount/annotations
+        value:
+          azure.workload.identity/client-id: ${EXTERNAL_SECRETS_CLIENT_ID}
+      - op: add
+        path: /spec/values/podLabels
+        value:
+          azure.workload.identity/use: "true"

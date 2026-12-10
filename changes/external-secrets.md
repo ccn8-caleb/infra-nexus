@@ -1,6 +1,6 @@
 ### Added
 
-- **`kubernetes/infrastructure`: external-secrets on workload identity.** Flux installs
+- **`kubernetes/modules`: external-secrets on workload identity.** Flux installs
   [external-secrets](https://external-secrets.io/) v2.15.0 (chart and image pinned by digest).
   Each cluster has a `cluster-secrets` ClusterSecretStore: SSM Parameter Store on EKS through EKS
   Pod Identity, Azure Key Vault on AKS through workload identity, and a fake store on kind. No
@@ -19,9 +19,9 @@
 
 - **`kubernetes/clusters/eks`, `aks`: a `cluster-settings` ConfigMap is required.** Flux
   substitutes the environment's values (the AWS region; the Key Vault URL and the identity's
-  client ID) from it into the infrastructure. **Breaking:** create it before moving a running
-  cluster to this release (`kubernetes/README.md`, Bootstrapping a cluster), or its
-  infrastructure stops reconciling.
+  client ID) from it into the modules that use them. **Breaking:** create it before moving a running
+  cluster to this release (`kubernetes/README.md`, Bootstrapping a cluster), or those modules
+  stop reconciling.
 - **`environments/bh-e2e/bootstrap`: more permissions for the e2e identities.** **Breaking:**
   apply `bootstrap/aws` (SSM on `infra-nexus-*` parameters, inline policies on its own roles) and
   `bootstrap/azure` (it may also assign Key Vault Secrets User and Officer) before running the

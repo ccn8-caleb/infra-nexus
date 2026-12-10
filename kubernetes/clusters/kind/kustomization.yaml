@@ -1,6 +1,6 @@
 # The kind cluster's GitOps configuration: Flux itself, where Flux fetches this
-# repository from (sync.yaml), the infrastructure the apps need
-# (infrastructure.yaml) and the apps it reconciles (apps.yaml).
+# repository from (sync.yaml), the platform modules it
+# runs (modules.yaml) and the apps it reconciles (apps.yaml).
 # Flux reconciles this directory too, so a change here reaches the cluster
 # like any other.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -8,5 +8,5 @@ kind: Kustomization
 resources:
   - ../../flux-system
   - sync.yaml
-  - infrastructure.yaml
+  - modules.yaml
   - apps.yaml

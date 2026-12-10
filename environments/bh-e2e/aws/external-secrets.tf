@@ -1,4 +1,4 @@
-# What external-secrets on EKS (kubernetes/infrastructure) reads secrets
+# What external-secrets on EKS (kubernetes/modules) reads secrets
 # with: an IAM role its service account gets through EKS Pod Identity, so
 # the cluster holds no AWS keys, and the secret the reference app uses, in
 # SSM Parameter Store. Only with EKS.
@@ -39,7 +39,7 @@ resource "aws_iam_role_policy" "external_secrets" {
 }
 
 # The service account the external-secrets chart creates, in its namespace
-# (kubernetes/infrastructure/controllers/base/external-secrets).
+# (kubernetes/modules/external-secrets).
 resource "aws_eks_pod_identity_association" "external_secrets" {
   count           = var.enable_eks ? 1 : 0
   cluster_name    = module.eks[0].cluster_name

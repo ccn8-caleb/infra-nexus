@@ -1,0 +1,15 @@
+# Module issuers: the cluster's own certificate authority, which issues
+# certificates (the Gateway's, with the gateway module's tls component) until
+# there's a public hostname. Clients outside the cluster don't trust it;
+# whatever must, is given its certificate (the ca.crt in each Secret it
+# issues). Needs the cert-manager module. The letsencrypt component adds
+# Let's Encrypt.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - issuers.yaml

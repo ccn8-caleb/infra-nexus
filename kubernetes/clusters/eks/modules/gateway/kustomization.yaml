@@ -1,0 +1,9 @@
+# The eks cluster's Gateway: HTTPS (tls), behind a Network Load Balancer
+# (aws-nlb).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../modules/gateway
+components:
+  - ../../../../modules/gateway/components/tls
+  - ../../../../modules/gateway/components/aws-nlb

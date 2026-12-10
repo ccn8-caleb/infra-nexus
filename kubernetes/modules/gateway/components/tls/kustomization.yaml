@@ -1,0 +1,36 @@
+# Component tls (module gateway): HTTPS on port 443, with the certificate
+# cert-manager keeps in the public-gateway-tls Secret (certificate.yaml, from
+# the issuers module's infra-nexus-ca), and every plain HTTP request
+# redirected to it (redirect.yaml), apart from ACME challenges. Needs the
+# issuers module.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - certificate.yaml
+  - redirect.yaml
+patches:
+  - target:
+      kind: Gateway
+      name: public
+    patch: |
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: https
+          protocol: HTTPS
+          port: 443
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - name: public-gateway-tls
+          allowedRoutes:
+            namespaces:
+              from: Selector
+              selector:
+                matchLabels:
+                  infra-nexus/gateway: public
