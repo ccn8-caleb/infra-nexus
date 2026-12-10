@@ -137,9 +137,10 @@ a module leaves it out.
 | `envoy-gateway` | Envoy Gateway, the Gateway API implementation (Helm chart) | nothing | none |
 | `cert-manager` | cert-manager (Helm chart) | nothing, and `envoy-gateway` with `gateway-api` | `gateway-api` |
 | `external-secrets` | external-secrets (Helm chart) | nothing | `azure-workload-identity` |
+| `openbao` | OpenBao, a secret store in the cluster (Helm chart) | nothing | none |
 | `issuers` | The cluster's own certificate authority | `cert-manager` (with `gateway-api` for `letsencrypt`) | `letsencrypt` |
 | `gateway` | The public Gateway, HTTP on port 80 | `envoy-gateway`, and `issuers` with `tls` | `tls`, `cluster-ip`, `aws-nlb` |
-| `cluster-secret-store` | The store external-secrets reads from, one of `fake`, `aws-parameter-store` and `azure-key-vault` | `external-secrets` | none |
+| `cluster-secret-store` | The store external-secrets reads from, one of `openbao`, `fake`, `aws-parameter-store` and `azure-key-vault` | `external-secrets`, and `openbao` with `openbao` | none |
 
 What each cluster runs (`envoy-gateway` as it is on all three):
 
@@ -147,9 +148,10 @@ What each cluster runs (`envoy-gateway` as it is on all three):
 | --- | --- | --- | --- |
 | `cert-manager` | as it is | `gateway-api` | `gateway-api` |
 | `external-secrets` | as it is | as it is | `azure-workload-identity` |
+| `openbao` | with its first secrets | not run | not run |
 | `issuers` | as it is | `letsencrypt` | `letsencrypt` |
 | `gateway` | `tls`, `cluster-ip` | `tls`, `aws-nlb` | `tls` |
-| `cluster-secret-store` | `fake` | `aws-parameter-store` | `azure-key-vault` |
+| `cluster-secret-store` | `openbao` | `aws-parameter-store` | `azure-key-vault` |
 
 - **Options that add to a module** are Kustomize Components in `modules/<module>/components/`.
   **Options that replace each other** (the secret stores) are directories of their own.
@@ -208,7 +210,7 @@ cloud with **workload identity**, so no cloud credential is stored in the cluste
 
 | Cluster | Store (`modules/cluster-secret-store/<store>`) | How external-secrets signs in |
 | --- | --- | --- |
-| kind | external-secrets' fake provider, holding the same keys | It doesn't: there's no cloud |
+| kind | The cluster's own [OpenBao](#openbao), holding the same keys | With a token for its own service account, which OpenBao checks with the cluster: its role can only read `infra-nexus-*` |
 | EKS | SSM Parameter Store, in `${AWS_REGION}` | [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html): an association gives its service account an IAM role that can only `ssm:GetParameter` on `infra-nexus-*` parameters ([`environments/bh-e2e/aws/external-secrets.tf`](../environments/bh-e2e/aws/external-secrets.tf)). Nothing about it in the manifests |
 | AKS | Azure Key Vault, at `${KEY_VAULT_URL}` | [Workload identity](https://learn.microsoft.com/azure/aks/workload-identity-overview): its service account names a managed identity (`${EXTERNAL_SECRETS_CLIENT_ID}`) whose federated credential trusts the cluster's OIDC issuer for that one service account, with Key Vault Secrets User on the vault ([`environments/bh-e2e/azure/external-secrets.tf`](../environments/bh-e2e/azure/external-secrets.tf)) |
 
@@ -219,6 +221,11 @@ cloud with **workload identity**, so no cloud credential is stored in the cluste
   the store. An `ExternalSecret` anywhere else fails to sync, and no Secret is created.
 - podinfo shows its secret on its home page (`PODINFO_UI_MESSAGE`), which the Gateway smoke
   test checks. So a secret that doesn't arrive fails CI.
+- **The store must be Ready:** the `cluster-secret-store` Kustomization checks the store's
+  `Ready` condition (`healthCheckExprs`), which external-secrets sets only once it has signed in.
+  Flux doesn't read it otherwise, and would call a store it can't sign in to ready.
+- `fake` (external-secrets' fake provider, its keys in the manifest) is the store for a cluster
+  with neither a cloud nor OpenBao. No cluster here runs it.
 
 The clouds' stores and identities were first checked on 2026-12-10 by build-helpers'
 real-cloud tests, which bootstrap each cluster from a pinned commit of this repository.
@@ -294,6 +301,56 @@ misspelt field fails.
 - external-secrets' chart templates them too: they come from the release's
   `external-secrets.yaml`, checked against `ESO_CRDS_SHA256`.
 
+### OpenBao
+
+**OpenBao** (`modules/openbao`, [openbao.org](https://openbao.org), the open-source fork of
+HashiCorp Vault) is a secret store in the cluster, for a cluster without a cloud's own: kind's.
+Installed from OpenBao's Helm chart, pinned by digest, its image pinned by digest, restricted Pod
+Security. One server, its data on a volume of its own (`data-openbao-0`), its API at
+`http://openbao.openbao.svc:8200` inside the cluster.
+
+- **It sets itself up.** On its first start OpenBao runs the requests in
+  [`init.hcl`](modules/openbao/init.hcl) as its root token
+  ([self-initialization](https://openbao.org/docs/configuration/self-init/)), then revokes that
+  token. Nobody runs a command, and there's no root token or recovery key to keep. It sets up KV
+  version 2 at `secret/` (an app's settings are the fields of `secret/infra-nexus-<app>`),
+  signing in with Kubernetes service account tokens, and the two roles below.
+- **Once, on empty storage.** A change to `init.hcl` reaches a running OpenBao only if its volume
+  is deleted, with every secret in it. And a request that fails leaves OpenBao refusing to
+  unseal, for good: so `init.hcl` writes no secrets, since a new KV mount takes a moment before
+  it takes writes, and self-initialization can't retry.
+- **The first secrets** are written as `secrets-admin`, like any others. kind's are written by
+  a Job ([`seed.yaml`](clusters/kind/modules/openbao/seed.yaml)) that retries until OpenBao
+  answers and writes a secret only if it isn't there; the `openbao` Kustomization is Ready once
+  it has succeeded.
+- **Kubernetes decides who uses it.** OpenBao checks a service account token with the cluster
+  (TokenReview), and only tokens made for the audience `openbao`:
+
+  | Role | Service account | Can |
+  | --- | --- | --- |
+  | `external-secrets` | `external-secrets/external-secrets` | read `secret/infra-nexus-*`, and look up its own token (external-secrets checks the store with it). No default policy |
+  | `secrets-admin` | `openbao/secrets-admin`, which nothing runs as but kind's seed Job | write, read and delete `secret/infra-nexus-*`, and list `secret/` |
+
+  So whoever Kubernetes lets create a token for `secrets-admin` administers the apps' secrets:
+
+  ```sh
+  kubectl -n openbao port-forward svc/openbao 8200 &
+  export BAO_ADDR=http://127.0.0.1:8200
+  export BAO_TOKEN=$(bao write -field=token auth/kubernetes/login role=secrets-admin \
+    jwt="$(kubectl -n openbao create token secrets-admin --audience openbao --duration 1h)")
+  bao kv put -mount=secret infra-nexus-podinfo PODINFO_UI_MESSAGE=-   # type it, then Ctrl-D
+  ```
+
+- **Only external-secrets reaches it** over the network (a NetworkPolicy on its namespace, which
+  kind's network plugin enforces); `kubectl port-forward` doesn't go through the pod network.
+- **Unsealing is static,** with a key the pod's init container makes once, next to the data: a
+  restarted OpenBao unseals itself, which self-initialization needs. That key protects nothing
+  at rest.
+
+Not for production as it is: plain HTTP inside the cluster, one server, the unseal key next to the
+data. A cluster with a cloud would use its key service to unseal (OpenBao's `awskms` or
+`azurekeyvault` seal) and TLS; EKS and AKS use their clouds' stores instead.
+
 ## What the workload shows
 
 - **Restricted Pod Security.** The `podinfo` namespace enforces the
@@ -351,8 +408,8 @@ the kind network.
 3. **A Flux `Kustomization` per cluster** in `clusters/<cluster>/apps.yaml`, labelled
    `infra-nexus/layer: app`, whose `dependsOn` lists the modules its components need.
 4. **Its settings,** if it adds `store-secret`: `infra-nexus-<name>` in each cloud's store, a JSON
-   object of environment variables (`environments/bh-e2e`), and the same key in kind's fake store
-   (`modules/cluster-secret-store/fake`).
+   object of environment variables (`environments/bh-e2e`), and the same key in kind's OpenBao
+   (`clusters/kind/modules/openbao/seed.yaml`).
 5. **A smoke test** under `tests/` that reaches it through its Service.
 
 Whatever differs on one cluster goes in that cluster's overlay; whatever several apps share goes

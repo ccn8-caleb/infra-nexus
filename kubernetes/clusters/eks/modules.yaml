@@ -125,6 +125,12 @@ spec:
     substituteFrom:
       - kind: ConfigMap
         name: cluster-settings
+  # Flux doesn't read a ClusterSecretStore's Ready condition (it's False
+  # when external-secrets can't sign in to the store).
+  healthCheckExprs:
+    - apiVersion: external-secrets.io/v1
+      kind: ClusterSecretStore
+      current: status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
   sourceRef:
     kind: GitRepository
     name: flux-system

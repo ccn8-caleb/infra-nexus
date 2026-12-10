@@ -1,0 +1,10 @@
+# OpenBao runs as the image's own non-root user with no capabilities, so the
+# restricted Pod Security Standard is enforced, as for the apps.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openbao
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

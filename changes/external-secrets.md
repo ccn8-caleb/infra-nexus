@@ -3,8 +3,8 @@
 - **`kubernetes/modules`: external-secrets on workload identity.** Flux installs
   [external-secrets](https://external-secrets.io/) v2.15.0 (chart and image pinned by digest).
   Each cluster has a `cluster-secrets` ClusterSecretStore: SSM Parameter Store on EKS through EKS
-  Pod Identity, Azure Key Vault on AKS through workload identity, and a fake store on kind. No
-  cloud credential is stored in the cluster or in Git. Only namespaces labelled
+  Pod Identity, Azure Key Vault on AKS through workload identity, and the cluster's own OpenBao on
+  kind. No cloud credential is stored in the cluster or in Git. Only namespaces labelled
   `infra-nexus/cluster-secrets: read` can use it.
 - **`kubernetes/apps/base/podinfo`: a secret from the store,** through an `ExternalSecret`, shown
   on its home page and checked by the Gateway smoke test.
