@@ -66,6 +66,10 @@ say so before starting.
   overlay. The Makefile rolls out every `apps/*/kustomization.yaml` on kind, `apps/kind` last.
   Don't swap that for `--dry-run=server`: it validates a Deployment, not the pods it creates.
   Each app gets a smoke-test Job in `kubernetes/tests/` that reaches it through its Service.
+- Labels: each app's base `kustomization.yaml` sets `app.kubernetes.io/name`,
+  `app.kubernetes.io/part-of: infra-nexus` and `kintsugi.tier` (for Kintsugi's workload-label
+  policy) with `includeSelectors: false`, so selectors don't change. Smoke-test Jobs set
+  `part-of` and `kintsugi.tier` in their own metadata, since no kustomization includes them.
 - Images pinned by digest (`tag@sha256:...`); the namespace enforces a Pod Security level
   (restricted unless there's a stated reason). Numeric `runAsUser` when the image's user is a
   name.

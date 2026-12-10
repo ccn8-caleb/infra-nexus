@@ -8,6 +8,7 @@ labels:
   - pairs:
       app.kubernetes.io/name: podinfo
       app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: app
     includeSelectors: false
 resources:
   - namespace.yaml
