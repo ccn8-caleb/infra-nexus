@@ -1,11 +1,15 @@
 # Every app, as the kind overlay (kubernetes/apps/kind) has them. wait: Ready
 # only once every Deployment has rolled out, so a failed rollout shows here.
+# After the infrastructure (infrastructure.yaml): the apps' HTTPRoutes need
+# the Gateway.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: apps
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: infra-configs
   interval: 10m
   retryInterval: 1m
   timeout: 5m

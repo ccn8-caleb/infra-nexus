@@ -1,0 +1,6 @@
+# AKS: a LoadBalancer Service gets a public IP on the cluster's Standard
+# Load Balancer as it is, so nothing differs from the base.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base/gateway

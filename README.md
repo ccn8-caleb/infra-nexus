@@ -102,20 +102,24 @@ Complete root configurations built from the modules, applied as they are.
 ### Kubernetes
 
 Reference Kubernetes configuration, applied to a throwaway [kind](https://kind.sigs.k8s.io/)
-cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service.
-Each app is a Kustomize base, and each cluster (kind, EKS, AKS) has an overlay with every app;
-CI rolls out and smoke-tests every overlay on the kind cluster in turn. Each cluster runs
-[Flux](https://fluxcd.io/), which reconciles its overlay: EKS and AKS from this repository's
-release tags, and kind, in CI, from the commit under test. Details:
-[kubernetes/README.md](kubernetes/README.md).
+cluster in CI on every push and pull request: rolled out, then smoke-tested through its Service
+and through the Gateway. Each app is a Kustomize base, and each cluster (kind, EKS, AKS) has an
+overlay with every app; CI rolls out and smoke-tests every overlay on the kind cluster in turn.
+Each cluster runs [Flux](https://fluxcd.io/), which installs the infrastructure the apps need,
+then reconciles its overlay: EKS and AKS from this repository's release tags, and kind, in CI,
+from the commit under test. Details: [kubernetes/README.md](kubernetes/README.md).
 
 | App | What it shows |
 | --- | --- |
-| [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones |
+| [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones; exposed through the public Gateway |
+
+| Infrastructure | What it shows |
+| --- | --- |
+| [`infrastructure/`](kubernetes/infrastructure/) | [Envoy Gateway](https://gateway.envoyproxy.io/) installed by Flux from its Helm chart (pinned by digest, CRDs kept current), and a public [Gateway API](https://gateway-api.sigs.k8s.io/) Gateway behind each cloud's load balancer, which only namespaces that opt in can route through. Its custom resources are validated strictly against the chart's own CRDs |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-cluster add-ons installed by Flux (Gateway API with Envoy Gateway,
-cert-manager, external-secrets on workload identity); Flux reporting each release it applies on a
+the rest of the cluster add-ons installed by Flux (cert-manager and HTTPS on the Gateway,
+external-secrets on workload identity); Flux reporting each release it applies on a
 cluster back to GitHub as a commit status; then admission policy.
 
 ---
