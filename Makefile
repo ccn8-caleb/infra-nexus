@@ -7,6 +7,11 @@
 # make kind-test also needs Docker and kind (go install sigs.k8s.io/kind@v0.33.0).
 
 BH ?= bh
+# bh run runs a command unchanged, with a status line and its duration, and
+# when BH_REPORT names a file, adds a record of it there. CI sets BH_REPORT
+# and ends each job with bh report summary; bh's terraform commands record
+# into it too.
+RUN = $(BH) run
 TERRAFORM_DOCS ?= terraform-docs
 KUBECTL ?= kubectl
 KIND ?= kind
@@ -114,13 +119,16 @@ $(FLUX_SCHEMAS):
 # Kubernetes API schemas and Flux's (bh k8s validate renders each Kustomize
 # directory and runs kubeconform -strict on it).
 k8s-check: $(FLUX_SCHEMAS)
-	@$(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/tests
-	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/components kubernetes/tests
+	@$(RUN) --name 'image digests' -- \
+	  $(BH) k8s image-lint --require-digest kubernetes/apps kubernetes/flux-system kubernetes/tests
+	@$(RUN) --name 'manifests: apps, components, tests' -- \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) kubernetes/apps kubernetes/components kubernetes/tests
 	@# kubeconform has no schema for CustomResourceDefinition itself (its
 	@# OpenAPI definition refers to itself), so Flux's CRDs are skipped here.
 	@# They're Flux's own, checked against the flux CLI by flux-check, and
 	@# kind-test applies everything, so a kind with no schema still fails there.
-	@$(BH) k8s validate --kubernetes-version $(K8S_VERSION) --ignore-missing-schemas \
+	@$(RUN) --name 'manifests: Flux and clusters' -- \
+	  $(BH) k8s validate --kubernetes-version $(K8S_VERSION) --ignore-missing-schemas \
 	  --schema-location '$(FLUX_SCHEMAS)/{{.ResourceKind}}{{.KindSuffix}}.json' \
 	  kubernetes/flux-system kubernetes/clusters
 
@@ -142,8 +150,8 @@ kind-up:
 	@if $(KIND) get clusters | grep -qx '$(KIND_CLUSTER)'; then \
 	  $(KIND) export kubeconfig --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG); \
 	else \
-	  $(KIND) create cluster --name $(KIND_CLUSTER) --config kubernetes/kind/cluster.yaml \
-	    --kubeconfig $(KIND_KUBECONFIG) --wait 120s; \
+	  $(RUN) --name 'kind create cluster' -- $(KIND) create cluster --name $(KIND_CLUSTER) \
+	    --config kubernetes/kind/cluster.yaml --kubeconfig $(KIND_KUBECONFIG) --wait 120s; \
 	fi
 
 # For each overlay: applies it, waits for every Deployment in it to roll out,
@@ -173,28 +181,34 @@ registry-up: kind-up
 kind-test: kind-up registry-up flux-version
 	@if $(KUBECTL) get crd kustomizations.kustomize.toolkit.fluxcd.io >/dev/null 2>&1; then \
 	  $(FLUX) suspend kustomization --all -n flux-system; fi
-	@set -e; for o in $(OVERLAYS); do echo "== $$o"; \
-	  $(KUBECTL) apply -k $$o; \
+	@set -e; for o in $(OVERLAYS); do \
+	  $(RUN) --name "$$o: apply" -- $(KUBECTL) apply -k $$o; \
 	  deploys=$$($(KUBECTL) get -k $$o \
 	    -o jsonpath='{range .items[?(@.kind=="Deployment")]}{.metadata.namespace}/{.metadata.name} {end}'); \
-	  for d in $$deploys; do $(BH) k8s rollout-wait -n $${d%%/*} --timeout 3m deployment/$${d#*/}; done; \
-	  for t in kubernetes/tests/*.yaml; do echo "== $$o: $$t"; $(BH) k8s job-run --timeout 3m $$t; done; \
+	  for d in $$deploys; do $(RUN) --name "$$o: rollout $$d" -- \
+	    $(BH) k8s rollout-wait -n $${d%%/*} --timeout 3m deployment/$${d#*/}; done; \
+	  for t in kubernetes/tests/*.yaml; do $(RUN) --name "$$o: smoke test $$t" -- \
+	    $(BH) k8s job-run --timeout 3m $$t; done; \
 	done
-	@echo "== GitOps: Flux on kind, from this working tree"
-	@$(KUBECTL) delete -k $(KIND_OVERLAY) --wait --ignore-not-found
-	@$(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
+	@$(RUN) --name 'GitOps: delete the kind overlay' -- $(KUBECTL) delete -k $(KIND_OVERLAY) --wait --ignore-not-found
+	@$(RUN) --name 'GitOps: push this working tree' -- \
+	  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
 	  --source="$$(git config --get remote.origin.url || echo local)" \
 	  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
-	@$(KUBECTL) apply -k kubernetes/flux-system
-	@$(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
-	@$(BH) k8s rollout-wait -n flux-system --timeout 3m deployment/source-controller deployment/kustomize-controller
-	@$(KUBECTL) apply -k kubernetes/clusters/kind
+	@$(RUN) --name 'GitOps: install Flux' -- $(KUBECTL) apply -k kubernetes/flux-system
+	@$(RUN) --name 'GitOps: Flux CRDs established' -- \
+	  $(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
+	@$(RUN) --name 'GitOps: Flux controllers rolled out' -- \
+	  $(BH) k8s rollout-wait -n flux-system --timeout 3m deployment/source-controller deployment/kustomize-controller
+	@$(RUN) --name 'GitOps: point Flux at the kind cluster' -- $(KUBECTL) apply -k kubernetes/clusters/kind
 	@$(FLUX) resume kustomization --all -n flux-system
 	@# A failed reconcile shows only as a timeout, so print Flux's view of why.
-	@$(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m \
-	  && $(FLUX) reconcile kustomization apps -n flux-system --timeout 3m \
+	@$(RUN) --name 'GitOps: reconcile flux-system' -- \
+	  $(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m \
+	  && $(RUN) --name 'GitOps: reconcile apps' -- $(FLUX) reconcile kustomization apps -n flux-system --timeout 3m \
 	  || { $(FLUX) get all -n flux-system; $(FLUX) events -n flux-system; exit 1; }
-	@set -e; for t in kubernetes/tests/*.yaml; do echo "== GitOps: $$t"; $(BH) k8s job-run --timeout 3m $$t; done
+	@set -e; for t in kubernetes/tests/*.yaml; do $(RUN) --name "GitOps: smoke test $$t" -- \
+	  $(BH) k8s job-run --timeout 3m $$t; done
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)

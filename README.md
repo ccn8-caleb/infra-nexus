@@ -114,8 +114,7 @@ release tags, and kind, in CI, from the commit under test. Details:
 | [`apps/base/podinfo`](kubernetes/apps/base/podinfo/) | A web service under the restricted Pod Security standard: non-root, read-only filesystem, no capabilities; image pinned by digest; probes, a PodDisruptionBudget and zero-downtime rollouts; on EKS and AKS, three replicas spread across availability zones |
 
 Next, one pull request per topic ([decision 002](docs/decisions/002-infra-nexus-is-the-public-reference-infrastructure.md)):
-the Kubernetes checks run through `bh run`, so each step reports its duration and outcome and every
-CI job ends with a summary; cluster add-ons installed by Flux (Gateway API with Envoy Gateway,
+cluster add-ons installed by Flux (Gateway API with Envoy Gateway,
 cert-manager, external-secrets on workload identity); Flux reporting each release it applies on a
 cluster back to GitHub as a commit status; then admission policy.
 
@@ -146,6 +145,13 @@ make kind-down   # delete the cluster
 
 `make check` prints one line per directory and the full output of anything that fails. The kind
 targets use `.kind/kubeconfig` only, so they never change `~/.kube/config`.
+
+Every check runs through bh: the Terraform ones through `bh tf`, and the Kubernetes and kind steps
+through [`bh run`](https://build-docs.concatn8.com/helpers/run/), which runs each command as it
+is and times it. With `BH_REPORT=bh-report.json` set, each one adds a record (duration, outcome,
+test counts) to that file, and `bh report summary` shows them as a table. CI does that in every
+job: the job's summary page lists every step, a failed one included, and the report is kept as
+an artifact.
 
 ### Tests and coverage
 

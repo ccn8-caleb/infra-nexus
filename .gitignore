@@ -4,3 +4,4 @@
 *.tfstate.*
 .kind/
 .flux/
+bh-report.json
