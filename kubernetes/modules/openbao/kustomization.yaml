@@ -1,0 +1,36 @@
+# Module openbao: OpenBao (openbao.org, the open-source fork of HashiCorp
+# Vault), a secret store run in the cluster, for a cluster without a cloud's
+# own (kind). Installed by Flux from the project's Helm chart (release.yaml).
+# Needs no other module. external-secrets reads from it through the
+# cluster-secret-store module's openbao store, which needs this one.
+#
+# OpenBao sets itself up on its first start (init.hcl), from this
+# configuration alone: no one runs a command, and its root token is revoked
+# once it's done, so there's none to keep. Who may use it is decided by
+# Kubernetes: external-secrets signs in as its service account, and people
+# as the secrets-admin service account.
+#
+# A cluster adds its own first secrets as a file of its own in the
+# openbao-init ConfigMap (the kind cluster's seed.hcl), written once, on the
+# first start, after init.hcl.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openbao
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: infra-nexus
+      kintsugi.tier: platform
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - repository.yaml
+  - release.yaml
+# The chart mounts it by this name, so no hash suffix. OpenBao reads it on
+# its first start only.
+configMapGenerator:
+  - name: openbao-init
+    files:
+      - init.hcl
+    options:
+      disableNameSuffixHash: true

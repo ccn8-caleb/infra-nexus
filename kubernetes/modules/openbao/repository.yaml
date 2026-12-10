@@ -1,0 +1,18 @@
+# The OpenBao Helm chart, 0.30.8 (OpenBao 2.7.3), pinned by digest: the
+# digest wins over the tag, so a tag moved upstream can't change what's
+# installed. The tag says which version the digest is. The chart artifact
+# also holds a provenance file, so the layer to use is selected by its media
+# type.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: openbao
+spec:
+  interval: 12h
+  url: oci://ghcr.io/openbao/charts/openbao
+  ref:
+    tag: 0.30.8
+    digest: sha256:91ec229677b4b6bf14cbb45ddbb6a04dd15afd504459fca33f44646287269c66
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

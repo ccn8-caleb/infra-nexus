@@ -1,0 +1,111 @@
+# OpenBao, from the chart in repository.yaml: one server (the chart's
+# standalone mode), its data on a volume of its own, its API at
+# http://openbao.openbao.svc:8200 inside the cluster.
+#
+# Unsealing: static, with a key the init container makes once, on the same
+# volume as the data, so a restarted server unseals itself. The key next to
+# the data protects nothing at rest; it's there because OpenBao only sets
+# itself up (init.hcl) with an automatic unseal. A cluster with a cloud uses
+# its key service instead (OpenBao's awskms or azurekeyvault seal).
+#
+# Plain HTTP inside the cluster, and only external-secrets' namespace can
+# reach it (NetworkPolicy): people use kubectl port-forward.
+#
+# The image is OpenBao's own on GHCR, pinned by digest (the chart puts the
+# tag value after the repository).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: openbao
+spec:
+  interval: 1h
+  releaseName: openbao
+  chartRef:
+    kind: OCIRepository
+    name: openbao
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    injector:
+      enabled: false
+    server:
+      image:
+        registry: ghcr.io
+        repository: openbao/openbao
+        tag: 2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+      # The chart's default, OnDelete, would leave a changed server
+      # running until someone deletes its pod.
+      updateStrategyType: RollingUpdate
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+      # Ready once it's set up and unsealed: sys/health answers 200 only
+      # then (501 before it's initialized, 503 sealed).
+      readinessProbe:
+        path: /v1/sys/health
+      statefulSet:
+        securityContext:
+          container:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      dataStorage:
+        size: 1Gi
+      extraInitContainers:
+        - name: unseal-key
+          image: ghcr.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+          command: ["/bin/sh", "-ec"]
+          args:
+            - umask 077; [ -s /openbao/data/unseal.key ] || head -c 32 /dev/urandom > /openbao/data/unseal.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /openbao/data
+      # The openbao-init ConfigMap (init.hcl, and a cluster's own files) as
+      # a second configuration directory.
+      extraVolumes:
+        - type: configMap
+          name: openbao-init
+      extraArgs: -config=/openbao/userconfig/openbao-init
+      networkPolicy:
+        enabled: true
+        ingress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: external-secrets
+            ports:
+              - port: 8200
+                protocol: TCP
+      serviceAccount:
+        # Finds the other servers when there are several (HA); there's one.
+        serviceDiscovery:
+          enabled: false
+      standalone:
+        config: |
+          ui = true
+
+          listener "tcp" {
+            tls_disable     = 1
+            address         = "[::]:8200"
+            cluster_address = "[::]:8201"
+          }
+
+          storage "pebbledb" {
+            path = "/openbao/data/pebbledb"
+          }
+
+          seal "static" {
+            current_key_id = "openbao-1"
+            current_key    = "file:///openbao/data/unseal.key"
+          }
