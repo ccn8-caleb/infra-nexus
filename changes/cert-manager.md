@@ -2,7 +2,7 @@
 
 - **`kubernetes/modules`: cert-manager and HTTPS on the public Gateway.** Flux installs
   [cert-manager](https://cert-manager.io/) v1.21.3 from its Helm chart (pinned by digest, images
-  pinned, Gateway API support on). The Gateway gets an HTTPS listener on port 443 with a
+  pinned; Gateway API support on EKS and AKS, as its `gateway-api` component). The Gateway gets an HTTPS listener on port 443 with a
   certificate cert-manager renews, from each cluster's own CA until there's a public hostname.
   `letsencrypt-staging` and `letsencrypt` ClusterIssuers (HTTP-01 through the Gateway) are ready
   on EKS and AKS for when there is one: `kubernetes/README.md` shows the patch.

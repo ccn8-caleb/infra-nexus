@@ -6,6 +6,9 @@
 # - kind: a throwaway kind cluster on the runner, where every overlay is
 #   applied, rolled out and smoke-tested, then Flux is installed and rolls the
 #   kind overlay out from this commit.
+# - kind-module: each module on a kind cluster of its own, with only the
+#   modules it needs, and every app's base with none (one job each, from
+#   make kind-module-list).
 # - On pull requests into development, a change file under changes/ (the
 #   "no changelog" label skips it).
 # - On master, every push is a release: the version gate, then the tag job
@@ -159,11 +162,77 @@ jobs:
           path: bh-report.json
           retention-days: 30
 
-  # Tag the release v<version>, so callers can pin it. Runs after both
+  # The modules to test on their own: the kind cluster's (and none), read
+  # from kubernetes/clusters/kind/modules.yaml, so a new module gets a job
+  # without a change here.
+  kind-module-list:
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.list.outputs.modules }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: List the modules
+        id: list
+        run: echo "modules=$(make -s kind-module-list)" >> "$GITHUB_OUTPUT"
+
+  # Each module on a new kind cluster, with only the modules it needs (make
+  # kind-module-test): one that only works because another is installed
+  # fails here. none: every app's base, with no module.
+  kind-module:
+    needs: kind-module-list
+    name: kind-module (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.kind-module-list.outputs.modules) }}
+    env:
+      BH_REPORT: bh-report.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Install kind
+        run: go install sigs.k8s.io/kind@v0.33.0
+      - name: Install kubectl
+        run: *install-kubectl
+      - name: Install flux
+        run: *install-flux
+      - name: Install the module on its own
+        run: make kind-module-test MODULE=${{ matrix.module }}
+      - name: Show the cluster on failure
+        if: failure()
+        run: |
+          export KUBECONFIG="$PWD/.kind/module-kubeconfig"
+          kubectl get nodes,pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true
+          flux get all -A || true
+      - name: Delete the cluster
+        if: always()
+        run: make kind-module-down
+      - name: Summarise the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        shell: bash
+        run: bh report summary --format markdown | bh github summary
+      - name: Keep the bh report
+        if: always() && hashFiles('bh-report.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: bh-report-kind-module-${{ matrix.module }}
+          path: bh-report.json
+          retention-days: 30
+
+  # Tag the release v<version>, so callers can pin it. Runs after every
   # checks pass on a push to master. Re-running is safe: an existing tag on
   # this commit is left alone, and a tag is never moved.
   tag:
-    needs: [check, kind]
+    needs: [check, kind, kind-module]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     concurrency:
       group: release-tag

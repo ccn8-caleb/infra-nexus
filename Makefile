@@ -28,7 +28,7 @@ export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE ?= true
 # Every module directory: each has a README its reference is generated into.
 MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
 
-.PHONY: check fmt validate test coverage docs docs-check k8s-check flux-version flux-check flux-components registry-up kind-up kind-test kind-down
+.PHONY: check fmt validate test coverage docs docs-check k8s-check flux-version flux-check flux-components registry-up kind-up kind-test kind-down kind-module-list kind-module-test kind-module-down
 
 check: fmt docs-check validate test coverage k8s-check flux-check
 
@@ -235,11 +235,9 @@ registry-up: kind-up
 
 # Two parts. First GitOps: this working tree (kubernetes/ only) is pushed to
 # the registry, Flux is installed and pointed at it (kubernetes/clusters/kind),
-# Flux installs the infrastructure (Envoy Gateway, cert-manager,
-# external-secrets, the Gateway and its certificate, the secret store) and
-# rolls the apps out, and every smoke test in
-# kubernetes/tests runs (Jobs that must complete). So the test shows Flux creating the cluster's contents from the
-# change being made.
+# Flux installs every module and rolls the apps out, and every smoke test in
+# kubernetes/tests runs (Jobs that must complete). So the test shows Flux
+# creating the cluster's contents from the change being made.
 #
 # Then the overlays, with Flux's apps suspended (APP_KUSTOMIZATIONS): for each one,
 # the clouds' first and kind's own last, kubectl applies it, every Deployment
@@ -248,28 +246,33 @@ registry-up: kind-up
 # Deployment but not the pods its ReplicaSet will create, so a pod the API
 # server rejects would pass it. They need the Gateway API CRDs, hence GitOps
 # first. Applying kind's overlay last undoes the clouds' differences, then
-# Flux resumes. The clouds' infrastructure isn't applied: their load
-# balancers need a cloud (make k8s-check validates it).
+# Flux resumes. The clouds' modules aren't applied: their load balancers and
+# secret stores need a cloud (make k8s-check validates them).
 #
 # bh k8s job-run replaces a previous run, fails as soon as the Job fails, and
 # prints the failed pods' exit codes and logs. A failed reconcile shows only
 # as a timeout, so Flux's view of why is printed. Leaves the cluster up: make
 # kind-down removes it.
 FLUX_DEBUG = { $(FLUX) get all -A; $(FLUX) events -A; exit 1; }
+# Pushes this working tree (kubernetes/ only) to the registry, for Flux on a
+# kind cluster to fetch, and installs Flux there.
+define FLUX_BOOTSTRAP
+@$(RUN) --name 'GitOps: push this working tree' -- \
+  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
+  --source="$$(git config --get remote.origin.url || echo local)" \
+  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
+@$(RUN) --name 'GitOps: install Flux' -- $(KUBECTL) apply -k kubernetes/flux-system
+@$(RUN) --name 'GitOps: Flux CRDs established' -- \
+  $(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
+@$(RUN) --name 'GitOps: Flux controllers rolled out' -- \
+  $(BH) k8s rollout-wait -n flux-system --timeout 3m \
+  deployment/source-controller deployment/kustomize-controller deployment/helm-controller
+endef
 # The apps' Flux Kustomizations (kubernetes/clusters/kind/apps.yaml), which
 # kind-test suspends while it applies the overlays itself.
 APP_KUSTOMIZATIONS = $(KUBECTL) -n flux-system get kustomizations -l infra-nexus/layer=app -o jsonpath='{.items[*].metadata.name}'
 kind-test: kind-up registry-up flux-version
-	@$(RUN) --name 'GitOps: push this working tree' -- \
-	  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
-	  --source="$$(git config --get remote.origin.url || echo local)" \
-	  --revision="local@sha1:$$(git rev-parse HEAD)" --ignore-paths='/*,!/kubernetes/'
-	@$(RUN) --name 'GitOps: install Flux' -- $(KUBECTL) apply -k kubernetes/flux-system
-	@$(RUN) --name 'GitOps: Flux CRDs established' -- \
-	  $(KUBECTL) wait --for=condition=Established crd -l app.kubernetes.io/part-of=flux --timeout 1m
-	@$(RUN) --name 'GitOps: Flux controllers rolled out' -- \
-	  $(BH) k8s rollout-wait -n flux-system --timeout 3m \
-	  deployment/source-controller deployment/kustomize-controller deployment/helm-controller
+	$(FLUX_BOOTSTRAP)
 	@$(RUN) --name 'GitOps: point Flux at the kind cluster' -- $(KUBECTL) apply -k kubernetes/clusters/kind
 	@# A reused cluster where an earlier run stopped part-way may still have
 	@# the apps suspended.
@@ -299,3 +302,65 @@ kind-test: kind-up registry-up flux-version
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)
 	$(DOCKER) container rm --force $(KIND_REGISTRY)
+
+# ---- kind: each module on its own -------------------------------------------
+
+# make kind-module-test MODULE=<module>: on a new kind cluster of its own,
+# Flux installs the module and only the modules it needs (its dependsOn in
+# kubernetes/clusters/kind/modules.yaml, followed through), and each must get
+# Ready. A module that only works because another one happened to be there
+# fails here, where kind-test's full set would hide it. MODULE=none installs
+# no module and rolls out every app's base, which must need nothing from the
+# platform, then runs its smoke test (tests/<app>-smoke.yaml, through its
+# Service). The cluster is new every time: CRDs an earlier run left behind
+# would hide what a module needs. make kind-module-down deletes it; the
+# registry is kind-test's (make kind-down removes it).
+#
+# make kind-module-list prints the modules, and none, as a JSON array: CI's
+# matrix, so a new module is tested without changing the workflow.
+MODULE ?=
+MODULE_CLUSTER := infra-nexus-module
+MODULE_KUBECONFIG := $(CURDIR)/.kind/module-kubeconfig
+KIND_MODULES := kubernetes/clusters/kind/modules.yaml
+# The kind cluster's module Kustomizations, as a stream of JSON objects
+# (needs Flux's CRDs).
+KIND_MODULES_JSON = $(KUBECTL) create --dry-run=client -o json -f $(KIND_MODULES)
+# MODULE and every module it needs, one name per line.
+MODULE_CLOSURE = $(KIND_MODULES_JSON) | jq -rs --arg m '$(MODULE)' \
+  '(map({key: .metadata.name, value: [.spec.dependsOn[]?.name]}) | from_entries) as $$d \
+   | def needs($$n): [$$n] + ([$$d[$$n][]? | needs(.)] | add // []); needs($$m) | unique | .[]'
+
+kind-module-list:
+	@{ echo none; sed -n 's/^  name: //p' $(KIND_MODULES); } | jq -R . | jq -cs .
+
+kind-module-test kind-module-down: export KUBECONFIG = $(MODULE_KUBECONFIG)
+kind-module-test: flux-version
+	@[ -n "$(MODULE)" ] || { echo "set MODULE to one of: $$($(MAKE) -s kind-module-list)"; exit 2; }
+	@$(KIND) delete cluster --name $(MODULE_CLUSTER) >/dev/null 2>&1 || true
+	@$(MAKE) -s registry-up KIND_CLUSTER=$(MODULE_CLUSTER) KIND_KUBECONFIG=$(MODULE_KUBECONFIG)
+	$(FLUX_BOOTSTRAP)
+ifeq ($(MODULE),none)
+	@set -e; for a in kubernetes/apps/base/*/; do a=$$(basename $$a); \
+	  $(RUN) --name "$$a's base: apply" -- $(KUBECTL) apply -k kubernetes/apps/base/$$a; \
+	  for d in $$($(KUBECTL) get -k kubernetes/apps/base/$$a \
+	    -o jsonpath='{range .items[?(@.kind=="Deployment")]}{.metadata.namespace}/{.metadata.name} {end}'); do \
+	    $(RUN) --name "$$a's base: rollout $$d" -- $(BH) k8s rollout-wait -n $${d%%/*} --timeout 3m deployment/$${d#*/}; done; \
+	  $(RUN) --name "$$a's base: smoke test" -- $(BH) k8s job-run --timeout 3m kubernetes/tests/$$a-smoke.yaml; \
+	done
+else
+	@$(KUBECTL) create --dry-run=client -o json -f kubernetes/clusters/kind/sync.yaml \
+	  | jq -s '.[] | select(.kind == "OCIRepository")' > .kind/module-source.json
+	@$(RUN) --name 'GitOps: the source' -- $(KUBECTL) apply -f .kind/module-source.json
+	@set -e; mods=$$($(MODULE_CLOSURE)); \
+	$(KIND_MODULES_JSON) | jq -se --arg m '$(MODULE)' 'any(.[]; .metadata.name == $$m)' >/dev/null \
+	  || { echo "no module $(MODULE) in $(KIND_MODULES)"; exit 2; }; \
+	echo "$(MODULE) needs:" $$(echo "$$mods" | grep -vx '$(MODULE)'); \
+	$(KIND_MODULES_JSON) | jq -s --arg keep "$$mods" \
+	  '{apiVersion: "v1", kind: "List", items: map(select(.metadata.name as $$n | $$keep | split("\n") | index($$n)))}' > .kind/module-kustomizations.json; \
+	$(RUN) --name "GitOps: $(MODULE) and what it needs" -- $(KUBECTL) apply -f .kind/module-kustomizations.json; \
+	for k in $$mods; do $(RUN) --name "GitOps: $$k Ready" -- \
+	  $(KUBECTL) -n flux-system wait kustomization/$$k --for=condition=Ready --timeout 6m || $(FLUX_DEBUG); done
+endif
+
+kind-module-down:
+	$(KIND) delete cluster --name $(MODULE_CLUSTER) --kubeconfig $(MODULE_KUBECONFIG)

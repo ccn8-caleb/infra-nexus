@@ -135,16 +135,17 @@ a module leaves it out.
 | Module | What it is | Needs | Components a cluster can add |
 | --- | --- | --- | --- |
 | `envoy-gateway` | Envoy Gateway, the Gateway API implementation (Helm chart) | nothing | none |
-| `cert-manager` | cert-manager (Helm chart) | nothing | none |
+| `cert-manager` | cert-manager (Helm chart) | nothing, and `envoy-gateway` with `gateway-api` | `gateway-api` |
 | `external-secrets` | external-secrets (Helm chart) | nothing | `azure-workload-identity` |
-| `issuers` | The cluster's own certificate authority | `cert-manager` | `letsencrypt` |
+| `issuers` | The cluster's own certificate authority | `cert-manager` (with `gateway-api` for `letsencrypt`) | `letsencrypt` |
 | `gateway` | The public Gateway, HTTP on port 80 | `envoy-gateway`, and `issuers` with `tls` | `tls`, `cluster-ip`, `aws-nlb` |
 | `cluster-secret-store` | The store external-secrets reads from, one of `fake`, `aws-parameter-store` and `azure-key-vault` | `external-secrets` | none |
 
-What each cluster runs (`envoy-gateway` and `cert-manager` as they are on all three):
+What each cluster runs (`envoy-gateway` as it is on all three):
 
 | Module | kind | EKS | AKS |
 | --- | --- | --- | --- |
+| `cert-manager` | as it is | `gateway-api` | `gateway-api` |
 | `external-secrets` | as it is | as it is | `azure-workload-identity` |
 | `issuers` | as it is | `letsencrypt` | `letsencrypt` |
 | `gateway` | `tls`, `cluster-ip` | `tls`, `aws-nlb` | `tls` |
@@ -158,6 +159,13 @@ What each cluster runs (`envoy-gateway` and `cert-manager` as they are on all th
   so `make k8s-check` renders and validates exactly what each cluster gets.
 - **To leave a module out,** take its `Kustomization` out of `modules.yaml`, with whatever names it
   in `dependsOn`.
+- **Each module is tested on its own** (`make kind-module-test MODULE=<module>`, a CI job per
+  module): on a new kind cluster, Flux installs the module and only the modules its `dependsOn`
+  names, followed through, and each must get Ready. A module that only works because another
+  happens to be installed fails there, where the full set hides it. That's how cert-manager's
+  Gateway API support turned out to need Envoy Gateway, which its module didn't say: it's now the
+  `gateway-api` component, and needs `envoy-gateway` only where a cluster adds it.
+  `MODULE=none` rolls out every app's base with no module at all.
 
 **Moving objects from one Flux `Kustomization` to another** (splitting a module, renaming one):
 on a running cluster, first set `prune: false` on the `Kustomization` that's going away, from a
@@ -189,8 +197,9 @@ recreated without it, all 13 kept with it.
 certificates. Installed the same way: chart pinned by digest, its five images pinned by digest
 in the values, restricted Pod Security. Its chart renders its CRDs as templates, so Helm upgrades
 them with the release, and `crds.keep` stops an uninstall from deleting them (and every
-certificate with them). Gateway API support is on, for Let's Encrypt's HTTP-01 challenges through
-the Gateway, so it's installed after Envoy Gateway, which brings the Gateway API CRDs.
+certificate with them). Gateway API support, for Let's Encrypt's HTTP-01 challenges through the
+Gateway, is the `gateway-api` component: cert-manager looks for the Gateway API CRDs when it
+starts, so with it, the module needs `envoy-gateway`, which brings them.
 
 **external-secrets** (`modules/external-secrets`) copies secrets from
 the cloud's secret store into Kubernetes Secrets. Installed the same way: chart pinned by digest,
@@ -311,6 +320,13 @@ misspelt field fails.
 | `make flux-check` (part of `make check`) | flux | `flux-system/gotk-components.yaml` is what the flux CLI at `FLUX_VERSION` generates, digests aside |
 | `make kind-test` | Docker, kind, kubectl, flux, bh | Creates the kind cluster (or reuses it) and the registry. First GitOps: pushes the working tree to the registry, installs Flux, applies `clusters/kind`, waits for Flux to install the infrastructure and roll the apps out (printing Flux's status and events if it doesn't), and runs every smoke test (podinfo through its Service; podinfo through the Gateway over HTTPS, verified against the cluster's CA, and the HTTP redirect) (`bh k8s job-run`: fails as soon as a Job fails, with the failed pods' exit codes and logs). Then, with Flux's apps suspended, for each overlay in turn (EKS's, AKS's, kind's last): applies it, waits for its rollouts (`bh k8s rollout-wait`) and runs the smoke tests again. Then Flux resumes. The clouds' infrastructure isn't applied: its load balancers need a cloud |
 | `make kind-down` | Docker, kind | Deletes the cluster and the registry |
+| `make kind-module-test MODULE=<module>` | Docker, kind, kubectl, flux, bh, jq | On a new kind cluster of its own (`infra-nexus-module`), installs the module and only the modules it needs ([Modules](#modules)), each of which must get Ready. `MODULE=none`: every app's base, rolled out and smoke-tested with no module. `make kind-module-list` lists the modules |
+| `make kind-module-down` | kind | Deletes the module test's cluster |
+
+Running a module test while `kind-test`'s cluster is up means two kind clusters, which on Linux
+can exceed the default inotify limits: kind then fails at "Preparing nodes". Raise them
+(`sudo sysctl fs.inotify.max_user_instances=512`, as kind's known issues suggest), or
+`make kind-down` first.
 
 The kind targets keep their kubeconfig in `.kind/kubeconfig` (ignored by git), so they never
 change `~/.kube/config` or its current context. To look at the cluster yourself:

@@ -1,0 +1,19 @@
+# Component gateway-api (module cert-manager): turns on cert-manager's Gateway
+# API support, so ACME HTTP-01 challenges are answered through the public
+# Gateway (the issuers module's letsencrypt component needs it). cert-manager
+# looks for the Gateway API CRDs when it starts, so it needs the
+# envoy-gateway module, which brings them: list it in cert-manager's
+# dependsOn (kubernetes/clusters/<cluster>/modules.yaml).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: HelmRelease
+      name: cert-manager
+    patch: |
+      - op: add
+        path: /spec/values/config
+        value:
+          apiVersion: controller.config.cert-manager.io/v1alpha1
+          kind: ControllerConfiguration
+          enableGatewayAPI: true
