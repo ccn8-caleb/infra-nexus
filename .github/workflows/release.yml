@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 env:
-  BH_VERSION: v0.1.16
+  BH_VERSION: v0.1.18
 
 # One preparation at a time, so two runs never push competing commits.
 concurrency:
