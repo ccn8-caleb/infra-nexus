@@ -1,7 +1,8 @@
 # Module cert-manager: cert-manager (cert-manager.io) issues and renews TLS
 # certificates. Installed by Flux from the project's Helm chart
 # (release.yaml), CRDs included. Needs no other module. The issuers it signs
-# with are the issuers module, which needs this one.
+# with are the issuers module, which needs this one. The gateway-api
+# component lets it answer ACME challenges through the Gateway.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: cert-manager

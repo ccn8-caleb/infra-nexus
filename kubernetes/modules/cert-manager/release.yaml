@@ -4,10 +4,9 @@
 # upgrades them with the release, and crds.keep stops an uninstall from
 # deleting them, and every certificate with them.
 #
-# Gateway API: enableGatewayAPI lets ACME HTTP-01 challenges be solved
-# through the Gateway (the Let's Encrypt issuers). cert-manager checks for
-# the Gateway API CRDs when it starts, so it's installed after Envoy
-# Gateway, which brings them (dependsOn).
+# Gateway API support is off: it needs the Gateway API CRDs, which the
+# envoy-gateway module brings, and only Let's Encrypt's HTTP-01 challenges
+# use it. The gateway-api component turns it on.
 #
 # Every image is pinned by digest: with a digest, the chart renders
 # image:tag@digest and pulls by the digest.
@@ -18,9 +17,6 @@ metadata:
 spec:
   interval: 1h
   releaseName: cert-manager
-  dependsOn:
-    - name: envoy-gateway
-      namespace: envoy-gateway-system
   chartRef:
     kind: OCIRepository
     name: cert-manager
@@ -34,10 +30,6 @@ spec:
     crds:
       enabled: true
       keep: true
-    config:
-      apiVersion: controller.config.cert-manager.io/v1alpha1
-      kind: ControllerConfiguration
-      enableGatewayAPI: true
     image:
       digest: sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc
     webhook:

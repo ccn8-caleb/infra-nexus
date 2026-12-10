@@ -36,10 +36,12 @@ metadata:
   name: cert-manager
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: envoy-gateway
   interval: 1h
   retryInterval: 1m
   timeout: 5m
-  path: ./kubernetes/modules/cert-manager
+  path: ./kubernetes/clusters/aks/modules/cert-manager
   prune: true
   wait: true
   sourceRef:

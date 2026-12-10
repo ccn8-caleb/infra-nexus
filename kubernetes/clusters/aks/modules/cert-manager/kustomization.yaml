@@ -1,0 +1,8 @@
+# The aks cluster's cert-manager, with Gateway API support (gateway-api), for
+# Let's Encrypt's challenges through the Gateway.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../modules/cert-manager
+components:
+  - ../../../../modules/cert-manager/components/gateway-api

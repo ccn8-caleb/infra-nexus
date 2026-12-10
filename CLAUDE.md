@@ -41,6 +41,10 @@ say so before starting.
   installs Flux, applies `kubernetes/clusters/kind`, waits for Flux and runs the smoke tests
   again. `make kind-down` deletes the cluster and the registry. They use `.kind/kubeconfig` only,
   never `~/.kube/config`. Needs Docker, kind and flux; CI runs it.
+- `make kind-module-test MODULE=<module>`: a new kind cluster with only that module and the
+  modules its `dependsOn` names (followed through); each must get Ready. `MODULE=none`: every
+  app's base with no module. CI runs one job per module (`make kind-module-list`). A module
+  that fails here but passes in kind-test needs something its `dependsOn` doesn't say.
 
 ## Releases
 
