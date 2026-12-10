@@ -1,0 +1,9 @@
+# EKS (modules/aws/eks): its nodes' subnets span at least two availability
+# zones. Every app, with the managed-cluster settings. make kind-test rolls
+# it out on the kind cluster too.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base/podinfo
+components:
+  - ../../components/managed-cluster

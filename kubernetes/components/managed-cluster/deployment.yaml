@@ -1,0 +1,30 @@
+# A strategic merge patch for every Deployment (the target in
+# kustomization.yaml), so the name here is a placeholder. The zone
+# constraint joins the base's node one: the list merges on topologyKey.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  replicas: 3
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          # A replica still schedules when the zones can't be balanced (a
+          # one-node test cluster, a zone out of room) rather than waiting.
+          whenUnsatisfiable: ScheduleAnyway
+          # Whatever the app: every app's pods have the label (its base's
+          # kustomization sets it), and matchLabelKeys narrows the count to
+          # the pod's own ReplicaSet, so a rolling update's old pods don't
+          # skew where the new ones go. (A key can't be in both: the API
+          # server rejects the pods.)
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: Exists
+          matchLabelKeys:
+            - pod-template-hash

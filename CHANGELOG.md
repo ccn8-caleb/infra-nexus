@@ -6,6 +6,23 @@ number only moves for a milestone. 0.x is alpha: inputs and outputs may change i
 read the entries between your pin and the new one before moving it. An item that breaks callers
 says so, and names the module and what to change.
 
+## [0.1.1] — 2026-12-10 — Kustomize overlays per cluster
+
+Each cluster now has its own overlay: kind, EKS and AKS. The managed clusters run the apps
+spread across availability zones. Apps moved under `kubernetes/apps/base`.
+
+### Added
+
+- **`kubernetes/apps`: an overlay per cluster.** `apps/kind`, `apps/eks` and `apps/aks` each
+  apply every app; the EKS and AKS ones add the `kubernetes/components/managed-cluster`
+  Component: three replicas spread across availability zones, on Linux nodes. `make kind-test`
+  rolls out and smoke-tests every overlay on the kind cluster in turn, ending on kind's.
+
+### Changed
+
+- **`kubernetes/apps/podinfo` moved to `kubernetes/apps/base/podinfo`.** **Breaking:** apply
+  your cluster's overlay (`kubernetes/apps/kind`, `eks` or `aks`) instead of the app's directory.
+
 ## [0.1.0] — 2026-12-09 — First versioned release
 
 The first versioned release: modules are pinned by tag (`?ref=v0.1.0`) instead of a commit, and every Terraform directory and input validation rule is tested, with CI failing on any gap.
