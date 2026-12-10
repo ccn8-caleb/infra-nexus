@@ -3,9 +3,13 @@
 # (environments/bh-e2e/aws tags its public ones). The AWS Load Balancer
 # Controller would give more control (target type ip, TLS at the NLB) but
 # needs an IAM role of its own: it can come with workload identity.
+# The Gateway's certificate comes from the private CA until it has a public
+# hostname; the Let's Encrypt issuers are ready for it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - ../base/issuers/private-ca
+  - ../base/issuers/letsencrypt
   - ../base/gateway
 patches:
   - target:

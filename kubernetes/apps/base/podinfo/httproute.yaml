@@ -1,6 +1,6 @@
-# Exposes podinfo through the public Gateway: every request on its HTTP
-# listener, whatever the host, goes to the Service. One app for now, so no
-# host or path to tell apps apart.
+# Exposes podinfo through the public Gateway: every request on its HTTPS
+# listener, whatever the host, goes to the Service (plain HTTP is redirected
+# to HTTPS). One app for now, so no host or path to tell apps apart.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -9,7 +9,7 @@ spec:
   parentRefs:
     - name: public
       namespace: envoy-gateway-system
-      sectionName: http
+      sectionName: https
   rules:
     - backendRefs:
         - name: podinfo

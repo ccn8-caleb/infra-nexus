@@ -1,14 +1,20 @@
 # Smoke test for the public Gateway (infrastructure/configs/base/gateway) and
-# podinfo's HTTPRoute, run by make kind-test after the rollout: reaches
-# podinfo through the Envoy proxies' Service, so the request goes through the
-# Gateway, the route and Envoy, not straight to the app. On kind that
-# Service is a ClusterIP one; in the clouds it's the public load balancer's.
-# Not part of the app: it's never applied outside the test cluster.
+# podinfo's HTTPRoute, run by make kind-test after the rollout. Through the
+# Envoy proxies' Service, so through the Gateway, the route and Envoy, not
+# straight to the app:
+# - HTTPS reaches podinfo, with the certificate verified against the
+#   cluster's private CA (the ca.crt cert-manager puts in the Gateway's
+#   certificate Secret, mounted here; hence this namespace) and matching the
+#   Service's name;
+# - plain HTTP is redirected to HTTPS (301).
+# On kind that Service is a ClusterIP one; in the clouds it's the public load
+# balancer's. Not part of the app: it's never applied outside the test
+# cluster.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: podinfo-gateway-smoke
-  namespace: podinfo
+  namespace: envoy-gateway-system
   labels:
     app.kubernetes.io/part-of: infra-nexus
     kintsugi.tier: app
@@ -22,15 +28,24 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
+        # The image's curl_user.
+        runAsUser: 100
+        runAsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: check
-          # Same image as the app: it ships podcli.
-          image: ghcr.io/stefanprodan/podinfo:6.17.0@sha256:fa2f27c1a8561097e5144bfc0853eba6054d743b68b03de4cad4675616ddefb0
-          command: ["podcli", "check", "http", "http://public-gateway.envoy-gateway-system.svc.cluster.local/readyz"]
+          image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+          command:
+            - sh
+            - -ec
+            - |
+              host=public-gateway.envoy-gateway-system.svc.cluster.local
+              curl -fsS --cacert /tls/ca.crt "https://$host/readyz"
+              echo
+              code=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/readyz")
+              echo "http: $code"
+              [ "$code" = "301 https://$host/readyz" ]
           resources:
             requests:
               cpu: 10m
@@ -42,3 +57,14 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: public-gateway-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

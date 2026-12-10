@@ -84,7 +84,11 @@ say so before starting.
   `OCIRepository` pinned by digest, images pinned in the values and `crds: CreateReplace`; their
   configuration in `infrastructure/configs/`. Flux applies controllers, then configs, then apps
   (`clusters/<cluster>/infrastructure.yaml`). Custom resources are validated against the chart's
-  CRDs in `make k8s-check` (`bh k8s validate --crd`), never with `--ignore-missing-schemas`.
+  CRDs in `make k8s-check` (`bh k8s validate --crd`), never with `--ignore-missing-schemas`:
+  from the chart by its digest, or, when the chart templates them, the release's CRD file checked
+  against a checksum in the Makefile.
+- Nothing in kind's overlays contacts an outside service on its own (Let's Encrypt issuers are
+  cloud-only): CI creates them on every run.
   Their bases label everything `app.kubernetes.io/part-of: infra-nexus` and `kintsugi.tier: platform`.
   Check the Flux release's supported Kubernetes versions when moving either.
 

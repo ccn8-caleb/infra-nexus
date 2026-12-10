@@ -1,0 +1,39 @@
+# ACME issuers that prove control of a hostname with an HTTP-01 challenge
+# answered through the public Gateway's HTTP listener: cert-manager adds a
+# route for the challenge's path while it's pending. So the hostname must
+# already resolve to the Gateway's load balancer. The account key is kept in
+# the Secret named by privateKeySecretRef. No email: Let's Encrypt no longer
+# sends expiry reminders, and cert-manager renews on its own.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: public
+                namespace: envoy-gateway-system
+                sectionName: http
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: public
+                namespace: envoy-gateway-system
+                sectionName: http

@@ -1,0 +1,37 @@
+# A self-signed issuer signs the CA's own certificate, kept in the
+# infra-nexus-ca Secret in cert-manager's namespace (where a ClusterIssuer's
+# Secrets live); the infra-nexus-ca ClusterIssuer then signs certificates
+# with it. cert-manager renews the CA a month before it expires.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: infra-nexus-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: infra-nexus CA
+  secretName: infra-nexus-ca
+  duration: 8760h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: infra-nexus-ca
+spec:
+  ca:
+    secretName: infra-nexus-ca
