@@ -1,0 +1,12 @@
+# podinfo on the kind cluster: the app, exposed through the public Gateway
+# (gateway-route), with its home page message from the cluster's secret
+# store (store-secret). Flux applies it once the modules
+# these need are Ready (kubernetes/clusters/kind/apps.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: podinfo
+resources:
+  - ../../base/podinfo
+components:
+  - ../../../components/gateway-route
+  - ../../../components/store-secret

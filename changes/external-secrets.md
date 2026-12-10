@@ -11,7 +11,7 @@
 - **`eks`: the EKS Pod Identity agent add-on** (`pod_identity_agent`, on by default).
 - **`environments/bh-e2e`: external-secrets' cloud side.** On AWS, an IAM role
   (`bh-e2e-external-secrets`, read-only on `infra-nexus-*` parameters), its Pod Identity
-  association and the `infra-nexus-podinfo-message` parameter. On Azure, AKS's OIDC issuer and
+  association and the `infra-nexus-podinfo` parameter. On Azure, AKS's OIDC issuer and
   workload identity, a managed identity with its federated credential, and a Key Vault with the
   secret. Both output `flux_cluster_settings`.
 

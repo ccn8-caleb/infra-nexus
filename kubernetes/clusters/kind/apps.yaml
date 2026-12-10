@@ -1,12 +1,18 @@
-# Every app, as the kind overlay (kubernetes/apps/kind) has them. wait: Ready
-# only once every Deployment has rolled out, so a failed rollout shows here.
-# After the modules it needs (modules.yaml): the apps' HTTPRoutes need the
-# Gateway, and their ExternalSecrets the cluster's secret store.
+# The kind cluster's apps, one Flux Kustomization each (kubernetes/apps/kind/<app>),
+# applied once the modules that app needs are Ready (dependsOn: its
+# requirements, from the components its overlay adds), and Ready only once
+# its Deployments have rolled out (wait), so a failed rollout shows here.
+# Labelled infra-nexus/layer: app, which make kind-test uses to find them.
+#
+# podinfo: gateway-route needs the gateway, store-secret the
+# cluster-secret-store.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: apps
+  name: podinfo
   namespace: flux-system
+  labels:
+    infra-nexus/layer: app
 spec:
   dependsOn:
     - name: gateway
@@ -14,7 +20,7 @@ spec:
   interval: 10m
   retryInterval: 1m
   timeout: 5m
-  path: ./kubernetes/apps/kind
+  path: ./kubernetes/apps/kind/podinfo
   prune: true
   wait: true
   sourceRef:

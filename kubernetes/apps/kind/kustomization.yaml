@@ -1,6 +1,7 @@
-# The kind test cluster (kubernetes/kind/cluster.yaml): every app's base as
-# it is, two replicas on the one worker. make kind-test applies it.
+# Every app on the kind cluster, each as its own overlay (<app>/): what
+# make kind-test applies in one go. Flux applies each app on its own
+# (kubernetes/clusters/kind/apps.yaml), once the modules it needs are Ready.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ../base/podinfo
+  - podinfo

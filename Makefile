@@ -241,7 +241,7 @@ registry-up: kind-up
 # kubernetes/tests runs (Jobs that must complete). So the test shows Flux creating the cluster's contents from the
 # change being made.
 #
-# Then the overlays, with Flux's apps Kustomization suspended: for each one,
+# Then the overlays, with Flux's apps suspended (APP_KUSTOMIZATIONS): for each one,
 # the clouds' first and kind's own last, kubectl applies it, every Deployment
 # in it must roll out, and the smoke tests run again. The cloud overlays are
 # rolled out for real, not dry-run: a server-side dry run validates a
@@ -256,6 +256,9 @@ registry-up: kind-up
 # as a timeout, so Flux's view of why is printed. Leaves the cluster up: make
 # kind-down removes it.
 FLUX_DEBUG = { $(FLUX) get all -A; $(FLUX) events -A; exit 1; }
+# The apps' Flux Kustomizations (kubernetes/clusters/kind/apps.yaml), which
+# kind-test suspends while it applies the overlays itself.
+APP_KUSTOMIZATIONS = $(KUBECTL) -n flux-system get kustomizations -l infra-nexus/layer=app -o jsonpath='{.items[*].metadata.name}'
 kind-test: kind-up registry-up flux-version
 	@$(RUN) --name 'GitOps: push this working tree' -- \
 	  $(FLUX) push artifact oci://localhost:$(KIND_REGISTRY_PORT)/infra-nexus:local --path=. \
@@ -270,7 +273,7 @@ kind-test: kind-up registry-up flux-version
 	@$(RUN) --name 'GitOps: point Flux at the kind cluster' -- $(KUBECTL) apply -k kubernetes/clusters/kind
 	@# A reused cluster where an earlier run stopped part-way may still have
 	@# the apps suspended.
-	@$(FLUX) resume kustomization apps -n flux-system --wait=false >/dev/null 2>&1 || true
+	@for k in $$($(APP_KUSTOMIZATIONS)); do $(FLUX) resume kustomization $$k -n flux-system --wait=false >/dev/null 2>&1 || true; done
 	@$(RUN) --name 'GitOps: reconcile flux-system' -- \
 	  $(FLUX) reconcile kustomization flux-system -n flux-system --with-source --timeout 3m || $(FLUX_DEBUG)
 	@# Each module and the apps: Flux applies them in dependsOn order.
@@ -280,7 +283,7 @@ kind-test: kind-up registry-up flux-version
 	  || $(FLUX_DEBUG); done
 	@set -e; for t in kubernetes/tests/*.yaml; do $(RUN) --name "GitOps: smoke test $$t" -- \
 	  $(BH) k8s job-run --timeout 3m $$t; done
-	@$(FLUX) suspend kustomization apps -n flux-system
+	@for k in $$($(APP_KUSTOMIZATIONS)); do $(FLUX) suspend kustomization $$k -n flux-system; done
 	@set -e; for o in $(OVERLAYS); do \
 	  $(RUN) --name "$$o: apply" -- $(KUBECTL) apply -k $$o; \
 	  deploys=$$($(KUBECTL) get -k $$o \
@@ -290,8 +293,8 @@ kind-test: kind-up registry-up flux-version
 	  for t in kubernetes/tests/*.yaml; do $(RUN) --name "$$o: smoke test $$t" -- \
 	    $(BH) k8s job-run --timeout 3m $$t; done; \
 	done
-	@$(RUN) --name 'GitOps: resume the apps' -- \
-	  $(FLUX) resume kustomization apps -n flux-system --timeout 3m || $(FLUX_DEBUG)
+	@set -e; for k in $$($(APP_KUSTOMIZATIONS)); do $(RUN) --name "GitOps: resume $$k" -- \
+	  $(FLUX) resume kustomization $$k -n flux-system --timeout 3m || $(FLUX_DEBUG); done
 
 kind-down:
 	$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig $(KIND_KUBECONFIG)

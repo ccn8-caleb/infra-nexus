@@ -38,8 +38,8 @@ run "names_bh_expects" {
     error_message = "the association must match external-secrets' service account in kubernetes/modules"
   }
   assert {
-    condition     = aws_ssm_parameter.podinfo_message[0].name == "infra-nexus-podinfo-message" && aws_ssm_parameter.podinfo_message[0].type == "SecureString"
-    error_message = "podinfo's ExternalSecret reads infra-nexus-podinfo-message, and the bootstrap role may only manage infra-nexus-* parameters"
+    condition     = aws_ssm_parameter.podinfo[0].name == "infra-nexus-podinfo" && aws_ssm_parameter.podinfo[0].type == "SecureString" && can(jsondecode(aws_ssm_parameter.podinfo[0].value).PODINFO_UI_MESSAGE)
+    error_message = "the store-secret component reads infra-nexus-<app> as a JSON object of environment variables, and the bootstrap role may only manage infra-nexus-* parameters"
   }
   assert {
     condition     = output.flux_cluster_settings == { AWS_REGION = "us-east-1" }
@@ -58,7 +58,7 @@ run "ecs_only" {
     error_message = "enable_eks = false should create no EKS cluster"
   }
   assert {
-    condition     = length(aws_iam_role.external_secrets) == 0 && length(aws_ssm_parameter.podinfo_message) == 0 && output.flux_cluster_settings == null
+    condition     = length(aws_iam_role.external_secrets) == 0 && length(aws_ssm_parameter.podinfo) == 0 && output.flux_cluster_settings == null
     error_message = "enable_eks = false should create nothing for external-secrets"
   }
 }

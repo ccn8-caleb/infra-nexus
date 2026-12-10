@@ -15,5 +15,3 @@ resources:
   - deployment.yaml
   - service.yaml
   - pdb.yaml
-  - httproute.yaml
-  - externalsecret.yaml

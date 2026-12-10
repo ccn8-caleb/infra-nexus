@@ -48,11 +48,19 @@ resource "aws_eks_pod_identity_association" "external_secrets" {
   role_arn        = aws_iam_role.external_secrets[0].arn
 }
 
-# The reference app's secret (kubernetes/apps/base/podinfo/externalsecret.yaml
-# reads it by this name), encrypted with the AWS managed key.
-resource "aws_ssm_parameter" "podinfo_message" {
+# The reference app's settings, encrypted with the AWS managed key: a JSON
+# object, one key per environment variable, which the store-secret component
+# (kubernetes/components/store-secret) reads as infra-nexus-<app>.
+resource "aws_ssm_parameter" "podinfo" {
   count = var.enable_eks ? 1 : 0
-  name  = "infra-nexus-podinfo-message"
+  name  = "infra-nexus-podinfo"
   type  = "SecureString"
-  value = "Hello from AWS Systems Manager Parameter Store, through external-secrets"
+  value = jsonencode({ PODINFO_UI_MESSAGE = "Hello from AWS Systems Manager Parameter Store, through external-secrets" })
+}
+
+# Was podinfo's message alone (infra-nexus-podinfo-message). The name changes
+# too, so the parameter is still replaced.
+moved {
+  from = aws_ssm_parameter.podinfo_message
+  to   = aws_ssm_parameter.podinfo
 }

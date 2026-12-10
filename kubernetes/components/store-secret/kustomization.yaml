@@ -1,0 +1,94 @@
+# Component store-secret: gives an app its settings from the cluster's
+# secret store. Adds an ExternalSecret that copies the store's secret
+# infra-nexus-<app> (a JSON object: one key per setting) into a Secret named
+# after the app, gives the app's Deployment that Secret as environment
+# variables (envFrom, on its first container: each key becomes a variable),
+# and labels the Namespace infra-nexus/cluster-secrets: read, which the
+# store requires. The pods wait for the Secret, so they never start without
+# their settings.
+#
+# For one app's overlay (kubernetes/apps/<cluster>/<app>): <app> is its
+# Namespace's name.
+#
+# Needs the cluster-secret-store module: list cluster-secret-store in the
+# app's dependsOn (kubernetes/clusters/<cluster>/apps.yaml).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - externalsecret.yaml
+patches:
+  - target:
+      kind: Namespace
+    patch: |
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: any
+        labels:
+          infra-nexus/cluster-secrets: read
+  - target:
+      kind: Deployment
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom
+        value:
+          - secretRef:
+              name: app
+replacements:
+  # The app's labels (from its Namespace, which its base labels), as the
+  # base's own resources have them.
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/name]
+    targets:
+      - select:
+          kind: ExternalSecret
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/name]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[app.kubernetes.io/part-of]
+    targets:
+      - select:
+          kind: ExternalSecret
+          name: app
+        fieldPaths:
+          - metadata.labels.[app.kubernetes.io/part-of]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.labels.[kintsugi.tier]
+    targets:
+      - select:
+          kind: ExternalSecret
+          name: app
+        fieldPaths:
+          - metadata.labels.[kintsugi.tier]
+        options:
+          create: true
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: ExternalSecret
+          name: app
+        fieldPaths:
+          - spec.dataFrom.0.extract.key
+        options:
+          delimiter: "-"
+          index: 2
+      - select:
+          kind: Deployment
+        fieldPaths:
+          - spec.template.spec.containers.0.envFrom.0.secretRef.name
+      - select:
+          kind: ExternalSecret
+          name: app
+        fieldPaths:
+          - spec.target.name
+          - metadata.name
