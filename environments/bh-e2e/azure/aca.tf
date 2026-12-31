@@ -63,8 +63,10 @@ resource "azurerm_container_app" "app" {
     min_replicas = each.value.min
     max_replicas = 1
     container {
-      name   = var.image_name
-      image  = "public.ecr.aws/nginx/nginx:stable-alpine"
+      name = var.image_name
+      # Placeholder until the first deploy. From Microsoft's registry: a
+      # public registry's rate limit (ECR Public's, once) fails the apply.
+      image  = "mcr.microsoft.com/k8se/quickstart:latest"
       cpu    = 0.25
       memory = "0.5Gi"
     }
